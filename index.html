@@ -6,23 +6,26 @@
     <meta charset="UTF-8">
     <title>Belajar Bikin Website</title>
     <script>
-      document.documentElement.classList.add("video-page");
-      const savedTheme = () => {
+        document.documentElement.classList.add("video-page");
+        const savedTheme = () => {
         try {
-          document.documentElement.dataset.theme = localStorage.getItem("site-theme") || "slate";
+            document.documentElement.dataset.theme = localStorage.getItem("site-theme") || "slate";
         } catch {
-          document.documentElement.dataset.theme = "slate";
+            document.documentElement.dataset.theme = "slate";
         }
-      };
-      savedTheme();
-      window.addEventListener("pageshow", savedTheme);
+        };
+        savedTheme();
+        window.addEventListener("pageshow", savedTheme);
     </script>
     <link rel="icon" type="image/jpg" href="frontend/favicon.ico">
     <link rel="stylesheet" href="frontend/style.css">
+    <meta property="og:title" content="VyShorts">
+    <meta property="og:description" content="VyShorts adalah website yang menampilkan berbagai video pendek dari berbagai sumber.">
+    <meta property="og:image" content="https://res.cloudinary.com/ed9shpwg/image/upload/v1795247969/favicon.ico">
 </head>
     <body class="video-page">
 <button class="mobile-nav-toggle" id="mobileNavToggle" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="videoSidebar">
-  <img src="https://res.cloudinary.com/ed9shpwg/image/upload/v1795247969/favicon.ico" alt="" aria-hidden="true" draggable="true">
+    <img src="https://res.cloudinary.com/ed9shpwg/image/upload/v1795247969/favicon.ico" alt="" aria-hidden="true" draggable="true">
 </button>
 <button id="profileLoginButton" class="profile-link profile-login" type="button" onclick="window.loginGoogle && window.loginGoogle()">Login</button>
 <div class="bg-rainbow" aria-hidden="true"></div>
@@ -267,16 +270,6 @@ preload="none">
 
 <details>
     <summary class="mute"><a>👉"CLICK HERE"👈</a></summary>
-    <div class="embed-frame">
-        <iframe
-        src="https://www.youtube.com/embed/6gFCnMLSw-Y"
-        title="Video Genshin Impact Edit"
-        loading="lazy"
-        referrerpolicy="strict-origin-when-cross-origin"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowfullscreen>
-        </iframe>
-    </div>
 <h2>cr: HoYoverse</h2>
 <video
 poster="frontend/genshin edit/jj genshin impact foto1.png"
@@ -833,32 +826,34 @@ controls preload="none">
 <!-- GATE WITH VIDEO -->
 <div id="gate">
 
-  <!-- VIDEO BACKGROUND (loop) -->
-  <video autoplay playsinline loop muted preload="auto">
+<!-- VIDEO BACKGROUND (loop) -->
+<video autoplay playsinline loop muted preload="auto">
     <source src="frontend/video loading1.mp4" type="video/mp4">
-  </video>
+</video>
 
-  <!-- CONTENT -->
-  <div class="gate-content">
+<!-- CONTENT -->
+<div class="gate-content">
     <h1 id="teks">🔒 Klik untuk Masuk</h1>
     <div class="login-options">
     <button id="tombolGoogle" type="button" onclick="loginGoogle()">Login dengan Google</button>
     <button id="tombol" type="button" onclick="openSite(true)">Lanjut sebagai Guest</button>
 </div>
-  </div>
+</div>
 </div>
 
 <!-- SITE CONTENT -->
 <div id="site">
-  <h1></h1>
-  <p></p>
-  </div>
+<h1></h1>
+<p></p>
+</div>
 
 
 
 
 <script src="frontend/api-config.js"></script>
 <script src="frontend/liked-videos-api.js"></script>
+<script src="frontend/comments-api.js"></script>
+<script src="frontend/video-upload-api.js"></script>
 <script type="module" src="frontend/firebase-config.js"></script>
 <a href="frontend/latihan.html">klik disini</a>
     <script type="module" src="frontend/firebase-auth.js"></script>
