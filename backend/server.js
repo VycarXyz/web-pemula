@@ -165,31 +165,24 @@ async function findStoredVideoPaths(records) {
 
 async function searchUploadedVideos(searchTerm) {
   const escapedTerm = searchTerm.replace(/[\\%_]/g, "\\$&");
-  const hashtagRequest = supabase
-    .from("user_videos")
-    .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
-    .ilike("hashtags", `%${escapedTerm}%`)
-    .order("created_at", { ascending: false })
-    .limit(100);
   const titleRequest = supabase
     .from("user_videos")
-    .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
+    .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
     .ilike("title", `%${escapedTerm}%`)
     .order("created_at", { ascending: false })
     .limit(100);
-  const [titleResult, hashtagResult] = await Promise.all([titleRequest, hashtagRequest]);
+  const [titleResult] = await Promise.all([titleRequest]);
   if (titleResult.error) throw titleResult.error;
-  if (hashtagResult.error) throw hashtagResult.error;
 
   const matches = new Map();
-  [...(titleResult.data || []), ...(hashtagResult.data || [])].forEach((record) => {
+  [...(titleResult.data || [])].forEach((record) => {
     matches.set(record.id, record);
   });
   const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchTerm);
   if (fullUuid) {
     const { data, error } = await supabase
       .from("user_videos")
-      .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
+      .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
       .eq("id", searchTerm)
       .limit(1);
     if (error) throw error;
@@ -199,13 +192,37 @@ async function searchUploadedVideos(searchTerm) {
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
+        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
 
       (data || []).forEach((record) => {
         if (record.id.toLowerCase().includes(searchTerm.toLowerCase())) {
+          matches.set(record.id, record);
+        }
+      });
+      if (!data || data.length < pageSize) break;
+    }
+  } else {
+    const pageSize = 1000;
+    const normalizedQuery = searchTerm.toLocaleLowerCase();
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from("user_videos")
+        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+
+      (data || []).forEach((record) => {
+        const searchableText = [
+          record.title,
+          record.creator_name,
+          record.hashtags
+        ].filter((value) => typeof value === "string").join(" ").toLocaleLowerCase();
+        if (searchableText.includes(normalizedQuery) ||
+          normalizedQuery.split(/\s+/).every((word) => searchableText.includes(word))) {
           matches.set(record.id, record);
         }
       });
@@ -388,7 +405,7 @@ app.get("/api/videos", async (req, res) => {
     } else {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
+        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) {
@@ -482,7 +499,7 @@ app.post(
         storage_path: storagePath,
         video_url: videoUrl
       })
-      .select("id,title,creator_name,hashtags,video_url,poster_url,created_at")
+      .select("id,title,creator_name,hashtags,poster_url,video_url,created_at")
       .single();
 
     if (error) {
@@ -529,17 +546,18 @@ app.post(
     }
 
     const posterUrl = supabase.storage.from(videoBucket).getPublicUrl(posterPath).data.publicUrl;
-    const { data, error } = await supabase
+    const metadataUpdate = await supabase
       .from("user_videos")
       .update({ poster_url: posterUrl })
-      .eq("id", record.id)
-      .select("poster_url")
-      .single();
-    if (error) {
+      .eq("id", record.id);
+    if (metadataUpdate.error && metadataUpdate.error.code === "42703") {
+      return res.status(200).json({ poster_url: posterUrl });
+    }
+    if (metadataUpdate.error) {
       await supabase.storage.from(videoBucket).remove([posterPath]);
       return res.status(502).json({ error: "Could not save video thumbnail metadata." });
     }
-    return res.status(200).json(data);
+    return res.status(200).json({ poster_url: posterUrl });
   }
 );
 

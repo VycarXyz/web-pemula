@@ -157,7 +157,7 @@ allVideos.forEach(activeVideo => {
   feed.setAttribute("aria-label", "Feed video");
   feed.innerHTML = `
     <form class="video-search-bar" id="videoSearchForm" role="search">
-      <label class="video-search-label" for="videoCategorySearch">Cari video berdasarkan nama atau ID</label>
+      <label class="video-search-label" for="videoCategorySearch">Cari video berdasarkan judul, hashtag, creator, atau ID</label>
       <input id="videoCategorySearch" type="search" placeholder="Cari video atau buka riwayat" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false">
       <button type="submit" aria-label="Cari video">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
@@ -343,7 +343,7 @@ allVideos.forEach(activeVideo => {
   const clips = [];
   const embeddedVideos = [];
   const embeddedItems = [];
-  const buildVideoClip = ({ video, collectionName, collectionId = "", credit = "", key = "" }) => {
+  const buildVideoClip = ({ video, collectionName, collectionId = "", credit = "", hashtags = "", key = "" }) => {
     const posterSrc = video.getAttribute("poster") || video.dataset.posterSrc || video.getAttribute("data-poster");
     if (posterSrc) {
       video.dataset.posterSrc = posterSrc;
@@ -469,7 +469,7 @@ allVideos.forEach(activeVideo => {
     updateControls();
 
     const clipKey = key || sourceElements[0]?.dataset.src || video.dataset.videoSrc || video.dataset.posterSrc || `${collectionName}-${clips.length}`;
-    const clip = { item, video, sources: sourceElements, collectionName, collectionId, key: clipKey };
+    const clip = { item, video, sources: sourceElements, collectionName, collectionId, credit, hashtags, key: clipKey };
     clips.push(clip);
     return clip;
   };
@@ -1314,6 +1314,7 @@ allVideos.forEach(activeVideo => {
     if (idWord.includes(queryWord)) return true;
 
     const allowedDistance = Math.max(queryWord.length, idWord.length) >= 6 ? 2 : 1;
+    if (editDistance(queryWord, idWord) <= allowedDistance) return true;
     const shortestPrefixLength = Math.max(1, queryWord.length - allowedDistance);
     const longestPrefixLength = Math.min(idWord.length, queryWord.length + allowedDistance);
     for (let length = shortestPrefixLength; length <= longestPrefixLength; length++) {
@@ -1342,6 +1343,22 @@ allVideos.forEach(activeVideo => {
 
     const fullMatch = normalizedFields.some((field) => field.includes(query));
     return wordScores.reduce((total, score) => total + score, 0) + (fullMatch ? 10 : 0);
+  };
+  const fuzzySearchDistance = (fields, query) => {
+    const searchableWords = fields
+      .map(normalizeSearchText)
+      .filter(Boolean)
+      .flatMap((field) => field.split(/[\s/\\._:#?&=+-]+/).filter(Boolean));
+    const queryWords = query.split(/[\s/\\._:#?&=+-]+/).filter(Boolean);
+    if (!searchableWords.length || !queryWords.length) return Number.POSITIVE_INFINITY;
+    return queryWords.reduce((total, queryWord) => {
+      const best = searchableWords.reduce((distance, searchableWord) => {
+        const comparedLength = Math.max(queryWord.length, searchableWord.length);
+        if (comparedLength === 0) return 0;
+        return Math.min(distance, editDistance(queryWord, searchableWord) / comparedLength);
+      }, 1);
+      return total + best;
+    }, 0);
   };
   const searchHistoryStorageKey = "site-search-history";
   const maxSearchHistoryEntries = 5;
@@ -1557,7 +1574,7 @@ allVideos.forEach(activeVideo => {
     if (searchResultsPage.hidden) return;
     const resultCount = searchResultsGrid.querySelectorAll(".search-result-card, .search-result-embed-card").length;
     searchResultsStatus.textContent = resultCount
-      ? `${resultCount} video ditemukan berdasarkan nama atau ID.`
+      ? `${resultCount} video ditemukan berdasarkan judul, hashtag, creator, atau ID.`
       : `Tidak ada video yang cocok dengan "${categorySearch.value.trim()}".`;
   };
   const removeFailedSearchResult = (card, clip) => {
@@ -1614,16 +1631,36 @@ allVideos.forEach(activeVideo => {
       databaseSearchError = error instanceof Error ? error.message : "Video komunitas gagal dicari.";
     }
 
-    const databaseKeys = new Set(databaseRecords.map((record) => `user-upload:${record.id}`));
-    const matches = clips
-      .filter((clip) => !clip.key.startsWith("user-upload:") || databaseKeys.has(clip.key))
+    let matches = clips
       .map((clip) => ({
         clip,
-        score: searchScore([clip.collectionName, clip.collectionId, clip.key], query)
+        score: searchScore([
+          clip.collectionName,
+          clip.collectionId,
+          clip.credit,
+          clip.hashtags,
+          clip.key
+        ], query)
       }))
       .filter(({ score }) => score > 0)
       .sort((first, second) => second.score - first.score)
       .map(({ clip }) => clip);
+    if (matches.length === 0) {
+      matches = clips
+        .map((clip) => ({
+          clip,
+          distance: fuzzySearchDistance([
+            clip.collectionName,
+            clip.collectionId,
+            clip.credit,
+            clip.hashtags,
+            clip.key
+          ], query)
+        }))
+        .sort((first, second) => first.distance - second.distance)
+        .slice(0, 10)
+        .map(({ clip }) => clip);
+    }
     const matchingEmbeds = embeddedVideos
       .map((embed) => {
         const isHentaiEmbed = normalizeSearchText(embed.collectionId) === "video hentai";
@@ -1653,7 +1690,7 @@ allVideos.forEach(activeVideo => {
     searchResultsStatus.textContent = databaseSearchError
       ? `Pencarian video komunitas gagal: ${databaseSearchError}. Hasil lokal tetap ditampilkan.`
       : resultCount
-        ? `${resultCount} video ditemukan berdasarkan nama atau ID.`
+        ? `${resultCount} video ditemukan berdasarkan judul, hashtag, creator, atau ID.`
         : `Tidak ada video yang cocok dengan "${categorySearch.value.trim()}".`;
     searchResultsGrid.replaceChildren();
 
@@ -1995,6 +2032,7 @@ allVideos.forEach(activeVideo => {
       collectionName: title || "Video komunitas",
       collectionId: record.id,
       credit: record.creator_name?.trim() || "Unggahan komunitas",
+      hashtags: typeof record.hashtags === "string" ? record.hashtags : "",
       key
     });
     clip.video.loop = !autoScrollEnabled;
