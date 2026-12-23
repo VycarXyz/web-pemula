@@ -1563,26 +1563,6 @@ details { display: none !important; }
   pointer-events: none;
 }
 .shorts-video-skeleton.is-error::after { display: none; }
-.feed-skeleton-play {
-  position: absolute;
-  top: 42%;
-  left: 50%;
-  width: 54px;
-  height: 54px;
-  transform: translate(-50%, -50%);
-  border: 1px solid rgba(255,255,255,.16);
-  border-radius: 50%;
-  background: rgba(255,255,255,.07);
-}
-.feed-skeleton-play::after {
-  content: "";
-  position: absolute;
-  top: 17px;
-  left: 21px;
-  border-top: 9px solid transparent;
-  border-bottom: 9px solid transparent;
-  border-left: 13px solid rgba(255,255,255,.3);
-}
 .feed-skeleton-caption,
 .feed-skeleton-actions {
   position: absolute;

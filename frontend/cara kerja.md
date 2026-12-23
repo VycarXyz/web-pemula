@@ -4,8 +4,9 @@ Catatan ini merangkum arahan pengguna untuk perubahan feed video. Ikuti kebutuha
 
 ## Perilaku feed video
 
-- Saat video aktif diputar, siapkan video berikutnya secara bertahap: video urutan ke-2 sampai ke-4 relatif terhadap video aktif.
-- Lepaskan lima video sebelumnya dari pemutar/buffer agar penggunaan memori tidak terus menumpuk. Jangan hanya menjeda videonya.
+- Saat video aktif diputar, siapkan lima poster berikutnya secara bertahap: poster urutan ke-1 sampai ke-5 relatif terhadap video aktif.
+- Pertahankan maksimal 10 poster di sekitar video aktif: empat sebelumnya, video aktif, dan lima berikutnya.
+- Lepaskan poster yang sudah lebih dari lima posisi di belakang agar penggunaan memori tidak terus menumpuk.
 - Poster jangan diunduh semua sekaligus. Muat poster saat video terkait mendekati atau masuk ke area tampilan.
 - Jika sumber video dilepas, simpan URL-nya agar video dapat dimuat kembali saat pengguna kembali ke video tersebut.
 

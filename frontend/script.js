@@ -395,11 +395,12 @@ allVideos.forEach(activeVideo => {
     const videoSkeleton = document.createElement("div");
     videoSkeleton.className = "shorts-video-skeleton";
     videoSkeleton.setAttribute("aria-hidden", "true");
-    videoSkeleton.innerHTML = '<span class="feed-skeleton-play"></span><span class="feed-skeleton-caption"><i></i><i></i></span><span class="feed-skeleton-actions"><i></i><i></i><i></i></span>';
+    videoSkeleton.innerHTML = '<span class="feed-skeleton-caption"><i></i><i></i></span><span class="feed-skeleton-actions"><i></i><i></i><i></i></span>';
     videoFrame.append(videoSkeleton);
     const finishVideoLoading = () => {
       item.classList.remove("is-loading");
       item.removeAttribute("aria-busy");
+      updatePauseOverlay();
     };
     video.addEventListener("loadeddata", finishVideoLoading, { once: true });
     video.addEventListener("error", () => {
@@ -452,7 +453,7 @@ allVideos.forEach(activeVideo => {
     video.addEventListener("volumechange", updateVolumeControls);
     updateVolumeControls();
     const updatePauseOverlay = () => {
-      pauseOverlay.hidden = !video.paused;
+      pauseOverlay.hidden = item.classList.contains("is-loading") || !video.paused;
     };
     video.addEventListener("play", updatePauseOverlay);
     video.addEventListener("pause", updatePauseOverlay);
@@ -1797,13 +1798,14 @@ allVideos.forEach(activeVideo => {
     const scope = activeClipScope;
     const scopeIndex = scope.indexOf(currentClip);
     if (scopeIndex < 0) return;
-    // Maksimal 6 poster terdekat: 2 sebelumnya, video aktif, dan 3 berikutnya.
-    const preloadWindow = new Set(scope.slice(Math.max(0, scopeIndex - 2), scopeIndex + 4));
+    // Maksimal 10 poster: 4 sebelumnya, video aktif, dan 5 berikutnya.
+    // Poster yang sudah lebih dari 5 posisi di belakang dilepas dari buffer.
+    const preloadWindow = new Set(scope.slice(Math.max(0, scopeIndex - 4), scopeIndex + 6));
     clips.forEach((clip, index) => {
       if (!preloadWindow.has(clip)) releaseClipMedia(clip);
     });
     attachClipMedia(currentClip, "auto");
-    const upcoming = [1, 2, 3]
+    const upcoming = [1, 2, 3, 4, 5]
       .map((distance) => ({ clip: scope[scopeIndex + distance], distance }))
       .filter(({ clip }) => Boolean(clip));
     let nextIndex = 0;

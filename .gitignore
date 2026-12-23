@@ -3,3 +3,4 @@
 !.env.example
 .vscode
 node_modules/
+.md
