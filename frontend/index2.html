@@ -67,19 +67,34 @@
     .liked-video-title { margin: 10px 2px 2px; color: var(--profile-text); font-size: 14px; font-weight: 700; }
     .liked-video-credit { margin: 0 2px; color: var(--profile-muted); font-size: 12px; overflow-wrap: anywhere; }
     .liked-empty { margin: 0; color: var(--profile-muted); text-align: left; }
+    .profile-account-switcher { position: absolute; z-index: 4; top: 60px; right: 18px; width: min(210px, calc(100% - 36px)); margin: 0; padding: 10px; border: 1px solid var(--profile-line); border-radius: 12px; background: var(--profile-card); box-shadow: 0 14px 36px rgba(0,0,0,.42); text-align: left; }
+    .profile-account-switcher h2 { margin: 0 0 10px; font-size: 16px; }
+    .profile-account-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .profile-account-slot { min-width: 0; min-height: 68px; display: grid; place-items: center; padding: 8px 5px; border: 1px solid var(--profile-line); border-radius: 10px; background: rgba(255,255,255,.04); color: var(--profile-text); cursor: pointer; }
+    .profile-account-slot.is-active { border-color: #b28aff; background: rgba(178,138,255,.12); }
+    .profile-account-slot img, .profile-account-slot-initial { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+    .profile-account-slot-initial { display: grid; place-items: center; background: linear-gradient(145deg,#7045b5,#e64f7e); font-weight: 800; }
+    .profile-account-slot-name { max-width: 100%; margin-top: 5px; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 520px) { .liked-videos-grid { grid-template-columns: 1fr; } }
     #logoutButton { margin-top: 8px; background: #30384a; }
     .back-link { position: absolute; top: 16px; left: 16px; color: var(--profile-text); text-decoration: none; }
     [hidden] { display: none !important; }
     #status { min-height: 20px; margin-top: 14px; color: #ffb3b3; font-size: 14px; }
+    .profile-card { position: relative; }
+    .profile-account-menu-trigger { position: absolute; top: 18px; right: 18px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--profile-text); font-size: 24px; line-height: 1; cursor: pointer; }
+    .profile-account-menu-trigger:hover { background: rgba(255,255,255,.08); }
   </style>
 </head>
 <body>
   <main class="profile-card">
-    <div id="avatarFallback" class="avatar" aria-hidden="true">&#128100;</div>
+    <button class="profile-account-menu-trigger" id="profileAccountMenuTrigger" type="button" aria-label="Pilihan akun" aria-expanded="false" aria-controls="profileAccountMenu">⋮</button>
     <img id="avatar" class="avatar" alt="Foto profil" hidden>
     <h1 id="name">Memuat profil...</h1>
     <p id="email"></p>
+    <section class="profile-account-switcher" id="profileAccountMenu" aria-labelledby="profileAccountsTitle" hidden>
+      <h2 id="profileAccountsTitle">Akun Google</h2>
+      <div class="profile-account-slots" id="profileAccountSlots"></div>
+    </section>
     <section class="liked-videos" aria-labelledby="likedVideosTitle">
       <h2 id="likedVideosTitle">Video yang disukai <span id="likedVideosCount">(0)</span></h2>
       <p id="likedVideosEmpty" class="liked-empty">Belum ada video yang disukai.</p>
@@ -96,6 +111,8 @@
       setPersistence,
       browserLocalPersistence,
       onAuthStateChanged,
+      GoogleAuthProvider,
+      signInWithPopup,
       signOut
     } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 
@@ -110,6 +127,7 @@
     };
 
     const auth = getAuth(initializeApp(firebaseConfig));
+    const googleProvider = new GoogleAuthProvider();
     try {
       await setPersistence(auth, browserLocalPersistence);
     } catch (error) {
@@ -118,17 +136,110 @@
     const nameElement = document.getElementById("name");
     const emailElement = document.getElementById("email");
     const avatar = document.getElementById("avatar");
-    const avatarFallback = document.getElementById("avatarFallback");
     const logoutButton = document.getElementById("logoutButton");
     const status = document.getElementById("status");
     const likedVideosGrid = document.getElementById("likedVideosGrid");
     const likedVideosCount = document.getElementById("likedVideosCount");
     const likedVideosEmpty = document.getElementById("likedVideosEmpty");
 
+    try {
+      const cachedProfile = JSON.parse(localStorage.getItem("site-google-profile") || "null");
+      if (cachedProfile && typeof cachedProfile === "object") {
+        nameElement.textContent = cachedProfile.displayName || "Pengunjung";
+        emailElement.textContent = cachedProfile.email || "";
+        if (cachedProfile.photoURL) {
+          try {
+            const photoUrl = new URL(cachedProfile.photoURL);
+            if (photoUrl.hostname === "lh3.googleusercontent.com" && !photoUrl.searchParams.has("sz")) {
+              photoUrl.searchParams.set("sz", "192");
+            }
+            avatar.src = photoUrl.href;
+            avatar.onload = () => { avatar.hidden = false; };
+          } catch {}
+        }
+      }
+    } catch {}
+
     function resolveFrontendAsset(path) {
       const relativePath = path.startsWith("frontend/") ? path.slice("frontend/".length) : path;
       return new URL(relativePath, new URL("./", window.location.href)).href;
     }
+
+    const profileAccountSlots = document.getElementById("profileAccountSlots");
+    const profileAccountMenuTrigger = document.getElementById("profileAccountMenuTrigger");
+    const profileAccountMenu = document.getElementById("profileAccountMenu");
+    profileAccountMenuTrigger.addEventListener("click", () => {
+      profileAccountMenu.hidden = !profileAccountMenu.hidden;
+      profileAccountMenuTrigger.setAttribute("aria-expanded", String(!profileAccountMenu.hidden));
+    });
+    const readAccountSlots = () => {
+      try {
+        const slots = JSON.parse(localStorage.getItem("site-google-account-slots") || "[]");
+        return Array.isArray(slots) ? slots.slice(0, 3) : [];
+      } catch {
+        return [];
+      }
+    };
+    const saveAccountSlot = (user) => {
+      if (!user) return;
+      const nextSlot = {
+        uid: user.uid,
+        displayName: user.displayName || "",
+        email: user.email || "",
+        photoURL: user.photoURL || ""
+      };
+      const slots = readAccountSlots().filter((slot) =>
+        slot.uid !== nextSlot.uid && slot.email !== nextSlot.email
+      );
+      localStorage.setItem("site-google-account-slots", JSON.stringify([nextSlot, ...slots].slice(0, 3)));
+    };
+    const renderAccountSlots = (activeEmail = "") => {
+      const slots = readAccountSlots();
+      profileAccountSlots.replaceChildren();
+      for (let index = 0; index < 3; index++) {
+        const slot = slots[index];
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "profile-account-slot";
+        if (slot?.email && slot.email === activeEmail) button.classList.add("is-active");
+        button.setAttribute("aria-label", slot ? `Ganti ke ${slot.displayName || slot.email}` : "Tambah akun Google");
+
+        if (!slot) {
+          button.innerHTML = '<span class="profile-account-slot-initial">+</span><span class="profile-account-slot-name">Tambah akun</span>';
+        } else if (slot.photoURL) {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.src = slot.photoURL;
+          const name = document.createElement("span");
+          name.className = "profile-account-slot-name";
+          name.textContent = slot.displayName || slot.email || "Akun Google";
+          button.append(image, name);
+        } else {
+          const initial = document.createElement("span");
+          initial.className = "profile-account-slot-initial";
+          initial.textContent = (slot.displayName || slot.email || "A").trim().charAt(0).toUpperCase();
+          const name = document.createElement("span");
+          name.className = "profile-account-slot-name";
+          name.textContent = slot.displayName || slot.email || "Akun Google";
+          button.append(initial, name);
+        }
+        button.addEventListener("click", async () => {
+          try {
+            status.textContent = slot ? "Mengganti akun..." : "Menambah akun...";
+            googleProvider.setCustomParameters(slot?.email
+              ? { login_hint: slot.email, prompt: "select_account" }
+              : { prompt: "select_account" });
+            const result = await signInWithPopup(auth, googleProvider);
+            saveAccountSlot(result.user);
+            status.textContent = "";
+            window.location.reload();
+          } catch (error) {
+            status.textContent = error?.code === "auth/popup-closed-by-user" ? "" : "Gagal mengganti akun Google.";
+          }
+        });
+        profileAccountSlots.append(button);
+      }
+    };
 
     async function renderLikedVideos(user) {
       likedVideosGrid.replaceChildren();
@@ -219,10 +330,26 @@
       }
       nameElement.textContent = user.displayName || "Pengunjung";
       emailElement.textContent = user.email || "";
+      saveAccountSlot(user);
+      renderAccountSlots(user.email || "");
       if (user.photoURL) {
-        avatar.src = user.photoURL;
-        avatar.hidden = false;
-        avatarFallback.hidden = true;
+        avatar.onload = () => {
+          avatar.hidden = false;
+        };
+        avatar.onerror = () => {
+          avatar.hidden = true;
+        };
+        try {
+          const photoUrl = new URL(user.photoURL);
+          if (photoUrl.hostname === "lh3.googleusercontent.com" && !photoUrl.searchParams.has("sz")) {
+            photoUrl.searchParams.set("sz", "192");
+          }
+          avatar.src = photoUrl.href;
+        } catch {
+          avatar.src = user.photoURL;
+        }
+      } else {
+        avatar.hidden = true;
       }
       logoutButton.hidden = false;
       await renderLikedVideos(user);
@@ -232,6 +359,7 @@
       logoutButton.disabled = true;
       status.textContent = "Sedang keluar...";
       try {
+        try { localStorage.removeItem("site-google-profile"); } catch {}
         await signOut(auth);
         window.location.replace("../index.html");
       } catch (error) {

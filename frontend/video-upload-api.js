@@ -63,14 +63,14 @@
     return true;
   };
 
-  const upload = async (file, title, creatorName, user = window.siteCurrentUser, onProgress = () => {}) => {
+  const upload = async (file, title, creatorName, user = window.siteCurrentUser, onProgress = () => {}, signal, posterBlob, hashtags = "") => {
     if (!user) throw new Error("Login diperlukan untuk mengunggah video.");
     const isMp4 = file instanceof File &&
       (file.type === "video/mp4" || (!file.type && file.name.toLowerCase().endsWith(".mp4")));
     if (!isMp4 || file.size === 0 || file.size > maxUploadedVideoBytes) {
       throw new Error("Hasil kompresi harus berupa MP4 maksimal 50 MB.");
     }
-    const query = new URLSearchParams({ title, creator_name: creatorName });
+    const query = new URLSearchParams({ title, creator_name: creatorName, hashtags });
     const token = await user.getIdToken();
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
@@ -93,11 +93,47 @@
           return;
         }
         try {
-          resolve(useUncachedMediaUrl(JSON.parse(body)));
+          const record = useUncachedMediaUrl(JSON.parse(body));
+          if (!posterBlob) {
+            resolve(record);
+            return;
+          }
+          const posterRequest = new XMLHttpRequest();
+          posterRequest.open("POST", `${apiUrl()}/api/video-thumbnails?media=${encodeURIComponent(record.id)}`);
+          posterRequest.setRequestHeader("Authorization", `Bearer ${token}`);
+          posterRequest.setRequestHeader("Content-Type", "image/jpeg");
+          posterRequest.addEventListener("load", () => {
+            if (posterRequest.status >= 200 && posterRequest.status < 300) {
+              try {
+                const posterRecord = JSON.parse(posterRequest.responseText);
+                resolve({ ...record, poster_url: posterRecord.poster_url || record.poster_url });
+              } catch {
+                resolve(record);
+              }
+            } else {
+              resolve(record);
+            }
+          });
+          posterRequest.addEventListener("error", () => resolve(record));
+          if (signal) {
+            if (signal.aborted) {
+              posterRequest.abort();
+              return;
+            }
+            signal.addEventListener("abort", () => posterRequest.abort(), { once: true });
+          }
+          posterRequest.send(posterBlob);
         } catch (error) {
           reject(error);
         }
       });
+      if (signal) {
+        if (signal.aborted) {
+          request.abort();
+          return;
+        }
+        signal.addEventListener("abort", () => request.abort(), { once: true });
+      }
       request.send(file);
     });
   };

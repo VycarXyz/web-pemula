@@ -65,7 +65,7 @@ async function requireFirebaseUser(req, res, next) {
 
     req.firebaseUser = {
       uid: payload.sub,
-      displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 80) : ""
+      displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 600) : ""
     };
     return next();
   } catch (error) {
@@ -165,21 +165,31 @@ async function findStoredVideoPaths(records) {
 
 async function searchUploadedVideos(searchTerm) {
   const escapedTerm = searchTerm.replace(/[\\%_]/g, "\\$&");
+  const hashtagRequest = supabase
+    .from("user_videos")
+    .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
+    .ilike("hashtags", `%${escapedTerm}%`)
+    .order("created_at", { ascending: false })
+    .limit(100);
   const titleRequest = supabase
     .from("user_videos")
-    .select("id,title,creator_name,video_url,storage_path,created_at")
+    .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
     .ilike("title", `%${escapedTerm}%`)
     .order("created_at", { ascending: false })
     .limit(100);
-  const { data: titleMatches, error: titleError } = await titleRequest;
-  if (titleError) throw titleError;
+  const [titleResult, hashtagResult] = await Promise.all([titleRequest, hashtagRequest]);
+  if (titleResult.error) throw titleResult.error;
+  if (hashtagResult.error) throw hashtagResult.error;
 
-  const matches = new Map((titleMatches || []).map((record) => [record.id, record]));
+  const matches = new Map();
+  [...(titleResult.data || []), ...(hashtagResult.data || [])].forEach((record) => {
+    matches.set(record.id, record);
+  });
   const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchTerm);
   if (fullUuid) {
     const { data, error } = await supabase
       .from("user_videos")
-      .select("id,title,creator_name,video_url,storage_path,created_at")
+      .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
       .eq("id", searchTerm)
       .limit(1);
     if (error) throw error;
@@ -189,7 +199,7 @@ async function searchUploadedVideos(searchTerm) {
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,video_url,storage_path,created_at")
+        .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
@@ -378,7 +388,7 @@ app.get("/api/videos", async (req, res) => {
     } else {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,video_url,storage_path,created_at")
+        .select("id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) {
@@ -433,17 +443,23 @@ app.post(
   express.raw({ type: "video/mp4", limit: maxVideoBytes }),
   async (req, res) => {
     const title = typeof req.query.title === "string" ? req.query.title.trim() : "";
-    const creatorName = typeof req.query.creator_name === "string"
-      ? req.query.creator_name.trim().replace(/\s+/g, " ")
+    const hashtags = typeof req.query.hashtags === "string"
+      ? req.query.hashtags.trim().replace(/\s+/g, " ").slice(0, 300)
       : "";
+    const creatorName = typeof req.query.creator_name === "string" &&
+      req.query.creator_name.trim()
+      ? req.query.creator_name.trim().replace(/\s+/g, " ").slice(0, 600)
+      : typeof req.firebaseUser.displayName === "string" && req.firebaseUser.displayName.trim()
+        ? req.firebaseUser.displayName.trim().replace(/\s+/g, " ").slice(0, 600)
+        : "Pengunjung";
     if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > maxVideoBytes) {
       return res.status(400).json({ error: "Pilih file MP4 hasil kompresi dengan ukuran maksimal 50 MB." });
     }
     if (title.length === 0 || title.length > 120) {
       return res.status(400).json({ error: "Judul video wajib diisi (maksimal 120 karakter)." });
     }
-    if (creatorName.length === 0 || creatorName.length > 80) {
-      return res.status(400).json({ error: "Nama Creator wajib diisi (maksimal 80 karakter)." });
+    if (creatorName.length === 0 || creatorName.length > 600) {
+      return res.status(400).json({ error: "Nama Creator wajib diisi (maksimal 600 karakter)." });
     }
 
     const storagePath = `${req.firebaseUser.uid}/${randomUUID()}.mp4`;
@@ -462,10 +478,11 @@ app.post(
         user_id: req.firebaseUser.uid,
         title,
         creator_name: creatorName,
+        hashtags,
         storage_path: storagePath,
         video_url: videoUrl
       })
-      .select("id,title,creator_name,video_url,created_at")
+      .select("id,title,creator_name,hashtags,video_url,poster_url,created_at")
       .single();
 
     if (error) {
@@ -477,6 +494,52 @@ app.post(
       return res.status(502).json({ error: "Could not save uploaded video metadata to Supabase." });
     }
     return res.status(201).json(data);
+  }
+);
+
+app.post(
+  "/api/video-thumbnails",
+  requireFirebaseUser,
+  express.raw({ type: "image/jpeg", limit: 2 * 1024 * 1024 }),
+  async (req, res) => {
+    const mediaId = typeof req.query.media === "string" ? req.query.media : "";
+    if (!mediaId || mediaId.length > 64) {
+      return res.status(400).json({ error: "ID video tidak valid." });
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > 2 * 1024 * 1024) {
+      return res.status(400).json({ error: "Thumbnail JPEG tidak valid." });
+    }
+
+    const { data: record, error: lookupError } = await supabase
+      .from("user_videos")
+      .select("id,user_id")
+      .eq("id", mediaId)
+      .eq("user_id", req.firebaseUser.uid)
+      .single();
+    if (lookupError || !record) {
+      return res.status(404).json({ error: "Video tidak ditemukan." });
+    }
+
+    const posterPath = `${req.firebaseUser.uid}/${randomUUID()}.jpg`;
+    const { error: uploadError } = await supabase.storage
+      .from(videoBucket)
+      .upload(posterPath, req.body, { cacheControl: "0", contentType: "image/jpeg", upsert: false });
+    if (uploadError) {
+      return res.status(502).json({ error: "Could not upload video thumbnail to Supabase Storage." });
+    }
+
+    const posterUrl = supabase.storage.from(videoBucket).getPublicUrl(posterPath).data.publicUrl;
+    const { data, error } = await supabase
+      .from("user_videos")
+      .update({ poster_url: posterUrl })
+      .eq("id", record.id)
+      .select("poster_url")
+      .single();
+    if (error) {
+      await supabase.storage.from(videoBucket).remove([posterPath]);
+      return res.status(502).json({ error: "Could not save video thumbnail metadata." });
+    }
+    return res.status(200).json(data);
   }
 );
 

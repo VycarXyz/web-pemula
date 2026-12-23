@@ -116,7 +116,7 @@ async function authenticate(request, env) {
 
   return {
     uid: payload.sub,
-    displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 80) : ""
+    displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 600) : ""
   };
 }
 

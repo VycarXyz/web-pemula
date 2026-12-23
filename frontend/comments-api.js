@@ -20,7 +20,8 @@
     const response = await fetch(`${apiUrl()}${path}`, {
       method,
       headers,
-      body: body ? JSON.stringify(body) : undefined
+      body: body ? JSON.stringify(body) : undefined,
+      cache: method === "GET" ? "no-store" : "default"
     });
     const responseBody = await response.text();
     if (!response.ok) {

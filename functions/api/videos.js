@@ -176,14 +176,21 @@ async function streamUploadedVideo(root, env, request, videoId) {
 async function searchUploadedVideos(root, env, searchTerm) {
   const escapedTerm = searchTerm.replace(/[\\%_*]/g, "\\$&");
   const baseQuery = () => new URLSearchParams({
-    select: "id,title,creator_name,video_url,storage_path,created_at",
+    select: "id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at",
     order: "created_at.desc"
   });
   const titleQuery = baseQuery();
   titleQuery.set("title", `ilike.*${escapedTerm}*`);
   titleQuery.set("limit", "100");
-  const titleMatches = await fetchVideoRecords(root, env, titleQuery);
-  const matches = new Map(titleMatches.map((record) => [record.id, record]));
+  const hashtagQuery = baseQuery();
+  hashtagQuery.set("hashtags", `ilike.*${escapedTerm}*`);
+  hashtagQuery.set("limit", "100");
+  const [titleMatches, hashtagMatches] = await Promise.all([
+    fetchVideoRecords(root, env, titleQuery),
+    fetchVideoRecords(root, env, hashtagQuery)
+  ]);
+  const matches = new Map();
+  [...titleMatches, ...hashtagMatches].forEach((record) => matches.set(record.id, record));
 
   const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchTerm);
   if (fullUuid) {
@@ -238,7 +245,7 @@ export async function onRequestGet({ env, request }) {
       records = await searchUploadedVideos(root, env, searchTerm);
     } else {
       const query = new URLSearchParams({
-        select: "id,title,creator_name,video_url,storage_path,created_at",
+        select: "id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at",
         order: "created_at.desc",
         limit: "100"
       });
@@ -256,7 +263,15 @@ export async function onRequestPost({ request, env }) {
   if (auth.response) return auth.response;
 
   const title = new URL(request.url).searchParams.get("title")?.trim() || "";
-  const creatorName = new URL(request.url).searchParams.get("creator_name")?.trim().replace(/\s+/g, " ") || "";
+  const hashtags = new URL(request.url).searchParams.get("hashtags")?.trim().replace(/\s+/g, " ").slice(0, 300) || "";
+  const creatorName = (() => {
+    const name = new URL(request.url).searchParams.get("creator_name")?.trim().replace(/\s+/g, " ") || "";
+    if (name) return name.slice(0, 600);
+    if (typeof auth.displayName === "string" && auth.displayName.trim()) {
+      return auth.displayName.trim().replace(/\s+/g, " ").slice(0, 600);
+    }
+    return "Pengunjung";
+  })();
   const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   const contentLength = Number(request.headers.get("Content-Length"));
   if (contentType !== "video/mp4") {
@@ -267,9 +282,6 @@ export async function onRequestPost({ request, env }) {
   }
   if (title.length === 0 || title.length > 120) {
     return jsonResponse({ error: "Judul video wajib diisi (maksimal 120 karakter)." }, 400);
-  }
-  if (creatorName.length === 0 || creatorName.length > 80) {
-    return jsonResponse({ error: "Nama Creator wajib diisi (maksimal 80 karakter)." }, 400);
   }
 
   let file;
@@ -298,7 +310,7 @@ export async function onRequestPost({ request, env }) {
     if (!uploadResponse.ok) return reportSupabaseError(uploadResponse, "Uploading video");
 
     const publicUrl = `${root}/storage/v1/object/public/${videoBucket}/${encodedStoragePath(storagePath)}`;
-    const query = new URLSearchParams({ select: "id,title,creator_name,video_url,created_at" });
+    const query = new URLSearchParams({ select: "id,title,creator_name,hashtags,video_url,poster_url,created_at" });
     const metadataResponse = await fetch(`${root}/rest/v1/user_videos?${query}`, {
       method: "POST",
       headers: supabaseHeaders(env, {
@@ -309,6 +321,7 @@ export async function onRequestPost({ request, env }) {
         user_id: auth.uid,
         title,
         creator_name: creatorName,
+        hashtags,
         storage_path: storagePath,
         video_url: publicUrl
       })

@@ -41,14 +41,18 @@ create table if not exists public.user_videos (
   id uuid primary key default gen_random_uuid(),
   user_id text not null,
   title text not null check (char_length(title) between 1 and 120),
-  creator_name text not null default '' check (char_length(creator_name) <= 80),
+  creator_name text not null default '' check (char_length(creator_name) <= 600),
+  hashtags text not null default '',
   storage_path text not null unique,
   video_url text not null,
+  poster_url text,
   created_at timestamptz not null default now()
 );
+alter table public.user_videos add column if not exists poster_url text;
+alter table public.user_videos add column if not exists hashtags text not null default '';
 
 alter table public.user_videos
-  add column if not exists creator_name text not null default '' check (char_length(creator_name) <= 80);
+  add column if not exists creator_name text not null default '' check (char_length(creator_name) <= 600);
 
 create index if not exists user_videos_created_at_idx
   on public.user_videos (created_at desc);

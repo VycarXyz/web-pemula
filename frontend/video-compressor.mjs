@@ -1,10 +1,16 @@
 const mediabunnyUrl = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/+esm";
 const maxVideoBytes = 50 * 1024 * 1024;
-const targetVideoBytes = 48 * 1024 * 1024;
+const targetVideoBytes = 46 * 1024 * 1024;
 const minimumVideoBitrate = 32_000;
-const maximumCompressionAttempts = 3;
+const maximumCompressionAttempts = 2;
+const maximumDisplayWidth = 1920;
+const maximumDisplayHeight = 1080;
 
-export async function compressVideo(file, { onProgress = () => {}, onStatus = () => {} } = {}) {
+export async function compressVideo(file, { onProgress = () => {}, onStatus = () => {}, signal } = {}) {
+  const throwIfCanceled = () => {
+    if (signal?.aborted) throw new Error("Kompresi dibatalkan.");
+  };
+  throwIfCanceled();
   onStatus("Menyiapkan encoder video perangkat...");
   const {
     ALL_FORMATS,
@@ -24,6 +30,7 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
 
   const targetSizeNeeded = file.size > maxVideoBytes;
   const duration = targetSizeNeeded ? await input.computeDuration() : 0;
+  throwIfCanceled();
   if (targetSizeNeeded && (!Number.isFinite(duration) || duration <= 0)) {
     throw new Error("Durasi video tidak bisa dibaca, jadi ukuran kompresi 50 MB tidak dapat diperkirakan.");
   }
@@ -42,6 +49,7 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
     : null;
 
   const encode = async (conversionInput, bitrate) => {
+    throwIfCanceled();
     const output = new Output({
       format: new Mp4OutputFormat(),
       target: new BufferTarget()
@@ -49,10 +57,24 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
     const conversion = await Conversion.init({
       input: conversionInput,
       output,
-      video: {
-        codec: "avc",
-        quality: bitrate ? new Quality({ bitrate }) : new Quality(0.5),
-        hardwareAcceleration: "prefer-hardware"
+      video: async (track) => {
+        const displayWidth = await track.getDisplayWidth();
+        const displayHeight = await track.getDisplayHeight();
+        const scale = Math.min(
+          1,
+          maximumDisplayWidth / displayWidth,
+          maximumDisplayHeight / displayHeight
+        );
+        const width = Math.max(2, Math.floor(displayWidth * scale / 2) * 2);
+        const height = Math.max(2, Math.floor(displayHeight * scale / 2) * 2);
+        return {
+          codec: "avc",
+          quality: bitrate ? new Quality({ bitrate }) : new Quality(0.5),
+          hardwareAcceleration: "prefer-hardware",
+          width,
+          height,
+          fit: "contain"
+        };
       },
       ...(targetSizeNeeded && audioTracks.length > 0
         ? {
@@ -82,7 +104,14 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
     conversion.onProgress = (progress) => {
       if (Number.isFinite(progress)) onProgress(Math.max(0, Math.min(100, Math.round(progress * 100))));
     };
-    await conversion.execute();
+    const cancelOnAbort = () => conversion.cancel();
+    signal?.addEventListener("abort", cancelOnAbort, { once: true });
+    try {
+      await conversion.execute();
+    } finally {
+      signal?.removeEventListener("abort", cancelOnAbort);
+    }
+    throwIfCanceled();
 
     const buffer = output.target.buffer;
     if (!buffer || buffer.byteLength === 0) throw new Error("Kompresi tidak menghasilkan file video.");
