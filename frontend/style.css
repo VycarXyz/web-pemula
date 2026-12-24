@@ -1622,7 +1622,29 @@ details { display: none !important; }
   color: #d4d8e0;
   font-size: 14px;
 }
-.shorts-item.is-loading .shorts-video-skeleton { display: grid; }
+.shorts-item.is-loading .shorts-video-skeleton { display: none; }
+.shorts-video-skeleton.is-error { display: grid; }
+.shorts-buffer-spinner {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  width: 54px;
+  height: 54px;
+  border: 4px solid rgba(255, 255, 255, .25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: shorts-buffer-spin .75s linear infinite;
+  pointer-events: none;
+}
+.shorts-buffer-spinner[hidden] { display: none; }
+@keyframes shorts-buffer-spin {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shorts-buffer-spinner { animation-duration: 1.8s; }
+}
 .shorts-video-skeleton::after {
   position: absolute;
   inset: 0;
@@ -2287,4 +2309,308 @@ html.video-page body {
   0% { transform: translateY(0px); }
   50% { transform: translateY(-15px); }
   100% { transform: translateY(0px); }
+}
+
+/* ===== ELEGANT UI REFRESH ===== */
+:root {
+  --ui-accent: #c7b8ff;
+  --ui-accent-strong: #9e86ff;
+  --ui-glass: rgba(12, 15, 24, .82);
+  --ui-border: rgba(255, 255, 255, .12);
+  --ui-shadow: 0 18px 48px rgba(0, 0, 0, .38);
+}
+
+html.video-page body {
+  background:
+    radial-gradient(circle at 50% 100%, rgba(112, 92, 170, .08), transparent 36%),
+    #07080c;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html.video-page body .shorts-feed {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.018), transparent 18%),
+    #07080c;
+}
+
+html.video-page body .shorts-list {
+  border: 1px solid rgba(255, 255, 255, .075);
+  border-radius: 22px;
+  background: #08090d;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .48);
+}
+
+html.video-page body .shorts-video-frame {
+  border-radius: 18px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .36);
+}
+
+html.video-page body .shorts-video-frame video {
+  border-radius: inherit;
+}
+
+html.video-page body .video-search-bar {
+  height: 48px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-glass);
+  box-shadow: var(--ui-shadow);
+  backdrop-filter: blur(16px) saturate(1.18);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+html.video-page body .video-search-bar:focus-within {
+  border-color: rgba(199, 184, 255, .42);
+  background: rgba(15, 18, 28, .94);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .44);
+}
+
+html.video-page body .video-search-bar button {
+  background: rgba(255, 255, 255, .065);
+  transition: background .18s ease;
+}
+
+html.video-page body .video-search-bar button:hover {
+  background: rgba(199, 184, 255, .16);
+}
+
+html.video-page body .search-suggestions {
+  border: 1px solid var(--ui-border);
+  background: rgba(12, 14, 22, .96);
+  box-shadow: var(--ui-shadow);
+  backdrop-filter: blur(18px);
+}
+
+html.video-page body .video-sidebar {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-glass);
+  box-shadow: var(--ui-shadow);
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+
+html.video-page body .video-side-link {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+html.video-page body .video-side-link:hover {
+  border-color: rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .075);
+  transform: translateX(2px);
+}
+
+html.video-page body .video-side-link[aria-current="page"] {
+  border-color: rgba(199, 184, 255, .16);
+  background: linear-gradient(90deg, rgba(158, 134, 255, .16), rgba(255,255,255,.055));
+  color: #fff;
+}
+
+html.video-page body .video-action {
+  border: 1px solid transparent !important;
+  border-radius: 14px !important;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+html.video-page body .video-action:hover {
+  border-color: rgba(255, 255, 255, .12) !important;
+  background: rgba(12, 14, 22, .58) !important;
+  backdrop-filter: blur(10px);
+  transform: translateX(-2px);
+}
+
+html.video-page body .shorts-caption {
+  right: 188px;
+  bottom: 58px;
+  left: 18px;
+  max-width: 520px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .88);
+}
+
+html.video-page body .shorts-volume-control {
+  bottom: 72px;
+  right: 18px;
+}
+
+html.video-page body .shorts-volume-toggle {
+  border-color: var(--ui-border);
+  background: rgba(12, 14, 22, .78);
+  box-shadow: var(--ui-shadow);
+  backdrop-filter: blur(12px);
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+
+html.video-page body .shorts-volume-toggle:hover {
+  border-color: rgba(199, 184, 255, .38);
+  background: rgba(22, 24, 34, .92);
+  transform: scale(1.04);
+}
+
+html.video-page body .shorts-pause-overlay {
+  width: 68px;
+  height: 68px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(10, 12, 18, .62);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .38);
+  backdrop-filter: blur(12px);
+}
+
+html.video-page body .shorts-controls {
+  right: 18px;
+  bottom: 18px;
+  left: 18px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 999px;
+  background: rgba(7, 8, 12, .58);
+  backdrop-filter: blur(8px);
+}
+
+html.video-page body .shorts-seek {
+  accent-color: var(--ui-accent);
+}
+
+html.video-page body .mobile-nav-toggle,
+html.video-page body .profile-link {
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow);
+  backdrop-filter: blur(14px) saturate(1.12);
+}
+
+html.video-page body .mobile-nav-toggle {
+  border-radius: 14px;
+  background: rgba(12, 14, 22, .78);
+  transition: background .18s ease, transform .18s ease;
+}
+
+html.video-page body .mobile-nav-toggle:hover {
+  background: rgba(24, 27, 38, .92);
+  transform: scale(1.03);
+}
+
+html.video-page body .profile-link {
+  background: var(--ui-glass);
+  transition: border-color .18s ease, background .18s ease;
+}
+
+html.video-page body .profile-link:hover {
+  border-color: rgba(199, 184, 255, .34);
+  background: rgba(18, 21, 31, .94);
+}
+
+html.video-page body .video-actions {
+  top: auto;
+  bottom: 136px;
+  transform: none;
+}
+
+html.video-page body .shorts-volume-control {
+  bottom: 72px;
+}
+
+#gate {
+  background: #090b12;
+}
+
+#gate::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: "";
+  background:
+    radial-gradient(circle at 50% 54%, transparent 0 18%, rgba(5, 6, 10, .32) 58%, rgba(5, 6, 10, .72) 100%),
+    linear-gradient(180deg, rgba(5, 6, 10, .18), rgba(5, 6, 10, .68));
+  pointer-events: none;
+}
+
+.gate-content {
+  text-shadow: 0 8px 28px rgba(0, 0, 0, .58);
+}
+
+.gate-content h1 {
+  margin-bottom: 24px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  animation: gate-float 3.2s ease-in-out infinite;
+}
+
+.gate-content button {
+  min-width: 220px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, .28);
+  font-weight: 700;
+  transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+.gate-content button:hover {
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .38);
+  transform: translateY(-2px);
+}
+
+.gate-content button:active {
+  transform: translateY(0) scale(.98);
+}
+
+@keyframes gate-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+html.video-page body :focus-visible {
+  outline: 2px solid rgba(199, 184, 255, .82);
+  outline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  html.video-page body .video-actions {
+    bottom: 112px;
+  }
+
+  html.video-page body .shorts-list {
+    border: 0;
+    border-radius: 0;
+  }
+
+  html.video-page body .shorts-video-frame {
+    border-radius: 0;
+  }
+
+  html.video-page body .shorts-caption {
+    right: 72px;
+    bottom: 72px;
+    left: 12px;
+  }
+
+  html.video-page body .shorts-controls {
+    right: 12px;
+    bottom: 18px;
+    left: 12px;
+  }
+
+  html.video-page body .shorts-volume-control {
+    right: 12px;
+    bottom: 88px;
+  }
+
+  html.video-page body .video-search-bar {
+    top: 12px;
+    width: calc(100vw - 112px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.video-page body *,
+  html.video-page body *::before,
+  html.video-page body *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }

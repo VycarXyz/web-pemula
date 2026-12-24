@@ -403,24 +403,32 @@ allVideos.forEach(activeVideo => {
     videoSkeleton.setAttribute("aria-hidden", "true");
     videoSkeleton.innerHTML = '<span class="feed-skeleton-caption"><i></i><i></i></span><span class="feed-skeleton-actions"><i></i><i></i><i></i></span>';
     videoFrame.append(videoSkeleton);
+    const bufferSpinner = document.createElement("div");
+    bufferSpinner.className = "shorts-buffer-spinner";
+    bufferSpinner.setAttribute("role", "status");
+    bufferSpinner.setAttribute("aria-label", "Memuat video");
+    bufferSpinner.hidden = false;
+    videoFrame.append(bufferSpinner);
     const finishVideoLoading = () => {
       item.classList.remove("is-loading");
       item.removeAttribute("aria-busy");
+      bufferSpinner.hidden = true;
       updatePauseOverlay();
     };
     const showVideoLoading = () => {
-      if (item.classList.contains("is-loading")) return;
-      item.classList.add("is-loading");
-      item.setAttribute("aria-busy", "true");
-      videoSkeleton.classList.remove("is-error");
-      videoSkeleton.textContent = "";
-      videoSkeleton.innerHTML = '<span class="feed-skeleton-caption"><i></i><i></i></span><span class="feed-skeleton-actions"><i></i><i></i><i></i></span>';
+      bufferSpinner.hidden = false;
+      if (!item.classList.contains("is-loading")) {
+        item.classList.add("is-loading");
+        item.setAttribute("aria-busy", "true");
+      }
       updatePauseOverlay();
     };
     video.addEventListener("loadeddata", finishVideoLoading, { once: true });
     video.addEventListener("canplay", finishVideoLoading, { once: true });
     video.addEventListener("waiting", showVideoLoading);
     video.addEventListener("stalled", showVideoLoading);
+    video.addEventListener("seeking", showVideoLoading);
+    video.addEventListener("seeked", finishVideoLoading);
     video.addEventListener("suspend", () => {
       if (video.readyState < 2) showVideoLoading();
     });
@@ -861,23 +869,16 @@ allVideos.forEach(activeVideo => {
     const clip = clips[activeClipIndex];
     if (!clip || !videoActions) return;
     if (videoActions.parentElement !== clip.item) clip.item.append(videoActions);
+    videoActions.classList.remove("is-attached");
+    videoActions.style.removeProperty("left");
+    videoActions.style.removeProperty("right");
+    videoActions.style.removeProperty("top");
+    videoActions.style.removeProperty("bottom");
 
-    const frame = clip.item.querySelector(".shorts-video-frame");
     const volumeControl = clip.item.querySelector(".shorts-volume-control");
-    if (!frame) return;
-    const itemRect = clip.item.getBoundingClientRect();
-    const frameRect = frame.getBoundingClientRect();
-    const frameRightOffset = Math.max(0, itemRect.right - frameRect.right);
-
-    videoActions.classList.add("is-attached");
-    videoActions.style.left = "auto";
-    videoActions.style.right = `${frameRightOffset + (window.matchMedia("(min-width: 768px)").matches ? 12 : 6)}px`;
-    videoActions.style.top = "auto";
-    videoActions.style.bottom = `${Math.max(108, itemRect.bottom - frameRect.bottom + (window.matchMedia("(min-width: 768px)").matches ? 136 : 126))}px`;
-
     if (volumeControl) {
-      volumeControl.style.right = `${frameRightOffset + (window.matchMedia("(min-width: 768px)").matches ? 18 : 10)}px`;
-      volumeControl.style.bottom = `${Math.max(56, itemRect.bottom - frameRect.bottom + (window.matchMedia("(min-width: 768px)").matches ? 72 : 66))}px`;
+      volumeControl.style.removeProperty("right");
+      volumeControl.style.removeProperty("bottom");
     }
   };
   const updateVideoActions = () => {
