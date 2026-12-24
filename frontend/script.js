@@ -159,6 +159,7 @@ allVideos.forEach(activeVideo => {
     <form class="video-search-bar" id="videoSearchForm" role="search">
       <label class="video-search-label" for="videoCategorySearch">Cari video berdasarkan judul, hashtag, creator, atau ID</label>
       <input id="videoCategorySearch" type="search" placeholder="Cari video atau buka riwayat" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="searchSuggestions" aria-expanded="false">
+      <button type="button" class="video-search-clear" id="videoSearchClear" aria-label="Hapus pencarian" hidden>×</button>
       <button type="submit" aria-label="Cari video">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
       </button>
@@ -178,6 +179,11 @@ allVideos.forEach(activeVideo => {
         </div>
       </header>
       <p class="search-results-status" id="searchResultsStatus" role="status" aria-live="polite"></p>
+      <nav class="search-filter-tabs" aria-label="Filter hasil pencarian">
+        <button type="button" class="is-active" data-search-filter="all" aria-pressed="true">Semua</button>
+        <button type="button" data-search-filter="video" aria-pressed="false">Video</button>
+        <button type="button" data-search-filter="creator" aria-pressed="false">Creator</button>
+      </nav>
       <div class="search-results-grid" id="searchResultsGrid"></div>
     </section>
     <section class="human-check-overlay" id="humanCheckOverlay" role="dialog" aria-modal="true" aria-labelledby="humanCheckTitle" hidden>
@@ -379,7 +385,7 @@ allVideos.forEach(activeVideo => {
       if (video.paused) video.play().catch(() => {});
       else video.pause();
     });
-    item.innerHTML = `<div class="shorts-video"><div class="shorts-video-frame"></div></div><div class="shorts-caption"><p class="shorts-collection"></p><p class="shorts-credit"></p></div><div class="shorts-volume-control"><button class="shorts-volume-toggle" type="button" aria-label="Nyalakan suara" title="Nyalakan suara">🔇</button><input class="shorts-volume-slider" type="range" min="0" max="1" step="0.01" aria-label="Volume video"></div><div class="shorts-controls"><input class="shorts-seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Posisi video"><span class="shorts-time">0:00 / 0:00</span></div>`;
+    item.innerHTML = `<div class="shorts-video"><div class="shorts-video-frame"></div></div><div class="shorts-caption"><p class="shorts-collection"></p><p class="shorts-credit"></p></div><div class="shorts-volume-control"><button class="shorts-volume-toggle" type="button" aria-label="Nyalakan suara" title="Nyalakan suara"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button><input class="shorts-volume-slider" type="range" min="0" max="100" step="1" value="10" aria-label="Volume video"></div><div class="shorts-controls"><input class="shorts-seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Posisi video"><span class="shorts-time">0:00 / 0:00</span></div>`;
     const videoFrame = item.querySelector(".shorts-video-frame");
     const pauseOverlay = document.createElement("button");
     pauseOverlay.type = "button";
@@ -402,7 +408,23 @@ allVideos.forEach(activeVideo => {
       item.removeAttribute("aria-busy");
       updatePauseOverlay();
     };
+    const showVideoLoading = () => {
+      if (item.classList.contains("is-loading")) return;
+      item.classList.add("is-loading");
+      item.setAttribute("aria-busy", "true");
+      videoSkeleton.classList.remove("is-error");
+      videoSkeleton.textContent = "";
+      videoSkeleton.innerHTML = '<span class="feed-skeleton-caption"><i></i><i></i></span><span class="feed-skeleton-actions"><i></i><i></i><i></i></span>';
+      updatePauseOverlay();
+    };
     video.addEventListener("loadeddata", finishVideoLoading, { once: true });
+    video.addEventListener("canplay", finishVideoLoading, { once: true });
+    video.addEventListener("waiting", showVideoLoading);
+    video.addEventListener("stalled", showVideoLoading);
+    video.addEventListener("suspend", () => {
+      if (video.readyState < 2) showVideoLoading();
+    });
+    video.addEventListener("playing", finishVideoLoading);
     video.addEventListener("error", () => {
       videoSkeleton.textContent = "Video gagal dimuat";
       videoSkeleton.classList.add("is-error");
@@ -440,15 +462,19 @@ allVideos.forEach(activeVideo => {
       timeLabel.textContent = `${formatTime(video.currentTime)} / ${formatTime(duration)}`;
     };
     const updateVolumeControls = () => {
-      volumeSlider.value = String(video.volume);
-      volumeToggle.textContent = video.muted ? "🔇" : "🔊";
+      const icon = volumeToggle.querySelector("svg");
+      icon.innerHTML = video.muted
+        ? '<path d="M11 5 6.5 9H3v6h3.5l4.5 4V5Z"/><path d="m16 9 5 5M21 9l-5 5"/>'
+        : '<path d="M11 5 6.5 9H3v6h3.5l4.5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/>';
       volumeToggle.setAttribute("aria-label", video.muted ? "Nyalakan suara" : "Matikan suara");
       volumeToggle.title = video.muted ? "Nyalakan suara" : "Matikan suara";
+      volumeSlider.value = String(Math.round(video.volume * 100));
     };
     volumeToggle.addEventListener("click", () => { video.muted = !video.muted; });
     volumeSlider.addEventListener("input", () => {
-      video.volume = Number(volumeSlider.value);
-      video.muted = video.volume === 0;
+      const volume = Number(volumeSlider.value) / 100;
+      video.volume = volume;
+      video.muted = volume === 0;
     });
     video.addEventListener("volumechange", updateVolumeControls);
     updateVolumeControls();
@@ -818,6 +844,8 @@ allVideos.forEach(activeVideo => {
   let savedClipKeys = readClipSet("site-saved-videos");
   const likeButton = document.getElementById("videoLikeButton");
   const saveButton = document.getElementById("videoSaveButton");
+  const commentButton = document.getElementById("videoCommentLink");
+  const videoActions = feed.querySelector(".video-actions");
   const videoActionStatus = document.getElementById("videoActionStatus");
   let activeClipIndex = requestedClipIndex >= 0 ? requestedClipIndex : 0;
   let activeClipScope = clips;
@@ -828,9 +856,34 @@ allVideos.forEach(activeVideo => {
     firstVideo.playsInline = true;
     firstVideo.play().catch(() => {});
   };
+  let actionPositionFrame = 0;
+  const positionVideoActions = () => {
+    const clip = clips[activeClipIndex];
+    if (!clip || !videoActions) return;
+    if (videoActions.parentElement !== clip.item) clip.item.append(videoActions);
+
+    const frame = clip.item.querySelector(".shorts-video-frame");
+    const volumeControl = clip.item.querySelector(".shorts-volume-control");
+    if (!frame) return;
+    const itemRect = clip.item.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    const frameRightOffset = Math.max(0, itemRect.right - frameRect.right);
+
+    videoActions.classList.add("is-attached");
+    videoActions.style.left = "auto";
+    videoActions.style.right = `${frameRightOffset + (window.matchMedia("(min-width: 768px)").matches ? 12 : 6)}px`;
+    videoActions.style.top = "auto";
+    videoActions.style.bottom = `${Math.max(108, itemRect.bottom - frameRect.bottom + (window.matchMedia("(min-width: 768px)").matches ? 136 : 126))}px`;
+
+    if (volumeControl) {
+      volumeControl.style.right = `${frameRightOffset + (window.matchMedia("(min-width: 768px)").matches ? 18 : 10)}px`;
+      volumeControl.style.bottom = `${Math.max(56, itemRect.bottom - frameRect.bottom + (window.matchMedia("(min-width: 768px)").matches ? 72 : 66))}px`;
+    }
+  };
   const updateVideoActions = () => {
     const clip = clips[activeClipIndex];
     if (!clip) return;
+    positionVideoActions();
     const isLiked = likedClipKeys.includes(clip.key);
     const isSaved = savedClipKeys.includes(clip.key);
     likeButton.setAttribute("aria-pressed", String(isLiked));
@@ -844,6 +897,10 @@ allVideos.forEach(activeVideo => {
     isSignedIn = signedIn === true && Boolean(user);
     likeButton.disabled = !isSignedIn;
     likeButton.title = isSignedIn ? "Suka video" : "Login untuk menyukai video";
+    saveButton.disabled = !isSignedIn;
+    saveButton.title = isSignedIn ? "Simpan video" : "Login untuk menyimpan video";
+    commentButton.disabled = !isSignedIn;
+    commentButton.title = isSignedIn ? "Komentar video" : "Login untuk berkomentar";
     if (!isSignedIn) {
       likedClipKeys = [];
       videoActionStatus.textContent = "";
@@ -962,6 +1019,7 @@ allVideos.forEach(activeVideo => {
     }, 600);
   });
   saveButton.addEventListener("click", () => {
+    if (!isSignedIn) return;
     const key = clips[activeClipIndex]?.key;
     if (!key) return;
     savedClipKeys = savedClipKeys.includes(key)
@@ -970,7 +1028,6 @@ allVideos.forEach(activeVideo => {
     persistClipSet("site-saved-videos", savedClipKeys);
     updateVideoActions();
   });
-  const commentButton = document.getElementById("videoCommentLink");
   const commentsOverlay = document.getElementById("commentsOverlay");
   const commentsList = document.getElementById("commentsList");
   const commentsStatus = document.getElementById("commentsStatus");
@@ -1067,6 +1124,7 @@ allVideos.forEach(activeVideo => {
     }, commentsAnimationDuration);
   };
   const openComments = () => {
+    if (!isSignedIn) return;
     if (!commentsOverlay.hidden) return;
     commentsClip = clips[activeClipIndex];
     if (!commentsClip) return;
@@ -1180,6 +1238,8 @@ allVideos.forEach(activeVideo => {
   const searchResultsStatus = feed.querySelector("#searchResultsStatus");
   const searchResultsGrid = feed.querySelector("#searchResultsGrid");
   const searchResultsBack = feed.querySelector("#searchResultsBack");
+  const searchClearButton = feed.querySelector("#videoSearchClear");
+  const searchFilterTabs = [...feed.querySelectorAll("[data-search-filter]")];
   const humanCheckOverlay = feed.querySelector("#humanCheckOverlay");
   const humanCheckWidget = feed.querySelector("#humanCheckWidget");
   const humanCheckStatus = feed.querySelector("#humanCheckStatus");
@@ -1397,14 +1457,42 @@ allVideos.forEach(activeVideo => {
   };
   const renderSearchSuggestions = () => {
     const query = normalizeSearchText(categorySearch.value);
-    const suggestions = getSearchHistory().filter((entry) =>
-      !query || searchScore([entry], query) > 0
+    const history = getSearchHistory();
+    const historySet = new Set(history.map(normalizeSearchText));
+    const contentSuggestions = clips.flatMap((clip) =>
+      [clip.collectionName, clip.credit, clip.collectionId]
+        .map(normalizeSearchText)
+        .filter(Boolean)
     );
+    const suggestions = [...new Set(query
+      ? [...history, ...contentSuggestions]
+      : history
+    )]
+      .filter((entry) => !query || searchScore([entry], query) > 0)
+      .slice(0, 8);
     searchSuggestions.replaceChildren();
     activeSuggestionIndex = -1;
     categorySearch.removeAttribute("aria-activedescendant");
+    searchClearButton.hidden = !categorySearch.value;
+
+    if (history.length) {
+      const historyHeader = document.createElement("div");
+      historyHeader.className = "search-history-header";
+
+      const historyLabel = document.createElement("span");
+      historyLabel.textContent = "Riwayat pencarian";
+      const clearHistory = document.createElement("button");
+      clearHistory.type = "button";
+      clearHistory.className = "search-history-clear";
+      clearHistory.dataset.clearSearchHistory = "true";
+      clearHistory.textContent = "Hapus semua";
+
+      historyHeader.append(historyLabel, clearHistory);
+      searchSuggestions.append(historyHeader);
+    }
 
     suggestions.forEach((entry, index) => {
+      const isHistoryEntry = historySet.has(normalizeSearchText(entry));
       const row = document.createElement("div");
       row.className = "search-suggestion-row";
       row.setAttribute("role", "group");
@@ -1421,14 +1509,16 @@ allVideos.forEach(activeVideo => {
       previousSearch.textContent = entry;
       option.append(previousSearch);
 
-      const removeButton = document.createElement("button");
-      removeButton.className = "search-suggestion-remove";
-      removeButton.type = "button";
-      removeButton.dataset.removeSearchQuery = entry;
-      removeButton.setAttribute("aria-label", `Hapus "${entry}" dari riwayat pencarian`);
-      removeButton.textContent = "×";
-
-      row.append(option, removeButton);
+      row.append(option);
+      if (isHistoryEntry) {
+        const removeButton = document.createElement("button");
+        removeButton.className = "search-suggestion-remove";
+        removeButton.type = "button";
+        removeButton.dataset.removeSearchQuery = entry;
+        removeButton.setAttribute("aria-label", `Hapus "${entry}" dari riwayat pencarian`);
+        removeButton.textContent = "×";
+        row.append(removeButton);
+      }
       searchSuggestions.append(row);
     });
 
@@ -1457,7 +1547,10 @@ allVideos.forEach(activeVideo => {
     });
   };
   categorySearch.addEventListener("focus", renderSearchSuggestions);
-  categorySearch.addEventListener("input", renderSearchSuggestions);
+  categorySearch.addEventListener("input", () => {
+    searchClearButton.hidden = !categorySearch.value;
+    renderSearchSuggestions();
+  });
   categorySearch.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (searchSuggestions.hidden) renderSearchSuggestions();
@@ -1478,6 +1571,14 @@ allVideos.forEach(activeVideo => {
   });
   searchSuggestions.addEventListener("mousedown", (event) => event.preventDefault());
   searchSuggestions.addEventListener("click", (event) => {
+    if (event.target.closest("[data-clear-search-history]")) {
+      try {
+        localStorage.removeItem(searchHistoryStorageKey);
+      } catch {}
+      renderSearchSuggestions();
+      return;
+    }
+
     const removeButton = event.target.closest("[data-remove-search-query]");
     if (removeButton) {
       const removedQuery = removeButton.dataset.removeSearchQuery;
@@ -1618,6 +1719,9 @@ allVideos.forEach(activeVideo => {
     }
     saveSearchHistory(categorySearch.value);
     hideSearchSuggestions();
+    if (!uploadedVideosLoadInProgress && Date.now() - lastUploadedVideosLoadAt > 5000) {
+      uploadedVideosLoadPromise = loadUploadedVideos({ silent: true });
+    }
     await uploadedVideosLoadPromise;
 
     let databaseRecords = [];
@@ -1697,6 +1801,7 @@ allVideos.forEach(activeVideo => {
     matches.forEach((clip) => {
       const card = document.createElement("button");
       card.className = "search-result-card";
+      card.dataset.searchKind = clip.credit ? "video creator" : "video";
       card.type = "button";
       card.dataset.clipKey = clip.key;
       const poster = clip.video.dataset.posterSrc;
@@ -1745,6 +1850,7 @@ allVideos.forEach(activeVideo => {
     matchingEmbeds.forEach((embed) => {
       const card = document.createElement("article");
       card.className = "search-result-embed-card";
+      card.dataset.searchKind = embed.credit ? "video creator" : "video";
       const frame = document.createElement("iframe");
       frame.src = embed.src;
       frame.title = `Video ${embed.collectionName}`;
@@ -1765,11 +1871,41 @@ allVideos.forEach(activeVideo => {
     });
 
     searchResultsPage.hidden = false;
+    applySearchFilter("all");
     searchResultsGrid.querySelectorAll(".search-result-placeholder").forEach((placeholder) => {
       searchThumbnailObserver.observe(placeholder.closest(".search-result-card"));
     });
   };
   searchForm.addEventListener("submit", showSearchResults);
+  searchClearButton.addEventListener("click", () => {
+    categorySearch.value = "";
+    searchClearButton.hidden = true;
+    hideSearchSuggestions();
+    closeSearchResults(true);
+    categorySearch.focus();
+  });
+  const applySearchFilter = (filter) => {
+    searchFilterTabs.forEach((tab) => {
+      const isActive = tab.dataset.searchFilter === filter;
+      tab.classList.toggle("is-active", isActive);
+      tab.setAttribute("aria-pressed", String(isActive));
+    });
+    let visibleCount = 0;
+    searchResultsGrid.querySelectorAll("[data-search-kind]").forEach((card) => {
+      const kinds = card.dataset.searchKind?.split(/\s+/) || [];
+      const isVisible = filter === "all" || kinds.includes(filter);
+      card.hidden = !isVisible;
+      if (isVisible) visibleCount += 1;
+    });
+    if (!searchResultsPage.hidden) {
+      searchResultsStatus.textContent = visibleCount
+        ? `${visibleCount} hasil pada filter "${searchFilterTabs.find((tab) => tab.dataset.searchFilter === filter)?.textContent.trim()}".`
+        : `Tidak ada hasil pada filter ini untuk "${categorySearch.value.trim()}".`;
+    }
+  };
+  searchFilterTabs.forEach((tab) => {
+    tab.addEventListener("click", () => applySearchFilter(tab.dataset.searchFilter));
+  });
   searchResultsBack.addEventListener("click", () => {
     closeSearchResults(true);
     categorySearch.focus();
@@ -1799,6 +1935,10 @@ allVideos.forEach(activeVideo => {
     const { video, sources = [] } = clip;
     let sourceChanged = false;
     video.preload = preloadMode;
+    if (video.readyState < 2) {
+      clip.item.classList.add("is-loading");
+      clip.item.setAttribute("aria-busy", "true");
+    }
     if (video.dataset.videoSrc && !video.hasAttribute("src")) {
       video.setAttribute("src", video.dataset.videoSrc);
       sourceChanged = true;
@@ -1820,12 +1960,14 @@ allVideos.forEach(activeVideo => {
   };
   const releaseClipMedia = (clip) => {
     const { video, sources = [] } = clip;
-    const hasAttachedMedia = video.hasAttribute("src") || video.hasAttribute("poster") || sources.some((source) => source.hasAttribute("src"));
+    const hasAttachedMedia = video.hasAttribute("src") || sources.some((source) => source.hasAttribute("src"));
+    if (video.dataset.posterSrc && !video.hasAttribute("poster")) {
+      video.setAttribute("poster", video.dataset.posterSrc);
+    }
     if (!hasAttachedMedia) return;
     video.pause();
     video.removeAttribute("src");
     sources.forEach((source) => source.removeAttribute("src"));
-    video.removeAttribute("poster");
     video.preload = "none";
     video.load();
   };
@@ -1876,6 +2018,12 @@ allVideos.forEach(activeVideo => {
     });
   }, { root: list, threshold: [.2, .7] });
   clips.forEach(({ item }) => observer.observe(item));
+  updateClipPreloadWindow(activeClipIndex);
+  list.addEventListener("scroll", () => {
+    if (actionPositionFrame) cancelAnimationFrame(actionPositionFrame);
+    actionPositionFrame = requestAnimationFrame(positionVideoActions);
+  }, { passive: true });
+  window.addEventListener("resize", positionVideoActions);
 
   const uploadButton = feed.querySelector("[data-upload-open]");
   const uploadOverlay = document.getElementById("uploadOverlay");
@@ -1905,10 +2053,20 @@ allVideos.forEach(activeVideo => {
   let uploadResumeVideo = null;
   let uploadShouldResumeVideo = false;
   let uploadOperationController = null;
+  let uploadInProgress = false;
 
   const createVideoThumbnail = (file) => new Promise((resolve) => {
     const video = document.createElement("video");
     const objectUrl = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (blob = null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      cleanup();
+      resolve(blob);
+    };
+    const timeoutId = window.setTimeout(() => finish(null), 8000);
     video.preload = "metadata";
     video.muted = true;
     video.playsInline = true;
@@ -1918,8 +2076,7 @@ allVideos.forEach(activeVideo => {
       try {
         video.currentTime = Math.min(0.1, Math.max(0, (video.duration || 1) * 0.001));
       } catch {
-        cleanup();
-        resolve(null);
+        finish(null);
       }
     }, { once: true });
     video.addEventListener("seeked", () => {
@@ -1931,17 +2088,14 @@ allVideos.forEach(activeVideo => {
         canvas.height = height;
         canvas.getContext("2d")?.drawImage(video, 0, 0, width, height);
         canvas.toBlob((blob) => {
-          cleanup();
-          resolve(blob);
+          finish(blob);
         }, "image/jpeg", 0.78);
       } catch {
-        cleanup();
-        resolve(null);
+        finish(null);
       }
     }, { once: true });
     video.addEventListener("error", () => {
-      cleanup();
-      resolve(null);
+      finish(null);
     }, { once: true });
   });
 
@@ -1957,7 +2111,8 @@ allVideos.forEach(activeVideo => {
     (!file.type || file.type === "video/mp4")
   );
   const updateUploadSubmitState = () => {
-    uploadSubmit.disabled = !isValidUploadFile(uploadFileInput.files?.[0]) ||
+    uploadSubmit.disabled = uploadInProgress ||
+      !isValidUploadFile(uploadFileInput.files?.[0]) ||
       !uploadTitle.value.trim() ||
       uploadTitle.value.trim().length > 120 ||
       uploadCreator.value.trim().length > 600 ||
@@ -2176,6 +2331,10 @@ allVideos.forEach(activeVideo => {
     updateUploadAccess();
     uploadStatus.textContent = uploadedVideosLoadError;
     uploadRetry.hidden = !uploadedVideosLoadError;
+    if (!uploadedVideosLoadInProgress && !uploadedVideosLoadError &&
+      Date.now() - lastUploadedVideosLoadAt > 5000) {
+      uploadedVideosLoadPromise = loadUploadedVideos({ silent: true });
+    }
     if (window.siteCurrentUser) {
       updateUploadSubmitState();
       uploadTitle.focus();
@@ -2197,6 +2356,7 @@ allVideos.forEach(activeVideo => {
     window.loginGoogle?.();
   });
   uploadFileInput.addEventListener("change", () => {
+    if (uploadInProgress) return;
     const file = uploadFileInput.files?.[0];
     if (file && !uploadTitle.value.trim()) {
       uploadTitle.value = file.name.replace(/\.mp4$/i, "").slice(0, 120);
@@ -2204,12 +2364,14 @@ allVideos.forEach(activeVideo => {
     updateUploadFile(file);
   });
   document.getElementById("uploadFileRemove").addEventListener("click", () => {
+    if (uploadInProgress) return;
     uploadFileInput.value = "";
     updateUploadFile(null);
     uploadFileInput.focus();
   });
   uploadDropzone.addEventListener("dragover", (event) => {
     event.preventDefault();
+    if (uploadInProgress) return;
     uploadDropzone.classList.add("is-dragging");
   });
   uploadDropzone.addEventListener("dragleave", (event) => {
@@ -2217,6 +2379,7 @@ allVideos.forEach(activeVideo => {
   });
   uploadDropzone.addEventListener("drop", (event) => {
     event.preventDefault();
+    if (uploadInProgress) return;
     uploadDropzone.classList.remove("is-dragging");
     const [file] = event.dataTransfer?.files || [];
     setUploadFile(file);
@@ -2229,6 +2392,7 @@ allVideos.forEach(activeVideo => {
   uploadRetry.addEventListener("click", loadUploadedVideos);
   uploadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (uploadInProgress) return;
     const file = uploadFileInput.files?.[0];
     const user = window.siteCurrentUser;
     const title = uploadTitle.value.trim();
@@ -2241,10 +2405,12 @@ allVideos.forEach(activeVideo => {
       .join(" ");
     if (!file || !user || uploadSubmit.disabled || title.length > 120) return;
 
+    uploadInProgress = true;
     uploadSubmit.disabled = true;
     uploadFileInput.disabled = true;
     uploadTitle.disabled = true;
     uploadCreator.disabled = true;
+    uploadHashtags.disabled = true;
     uploadForm.setAttribute("aria-busy", "true");
     uploadForm.classList.add("is-uploading");
     uploadSubmitLabel.textContent = "Menyiapkan video…";
@@ -2317,7 +2483,7 @@ allVideos.forEach(activeVideo => {
         uploadOperationController?.signal.aborted
       );
       uploadStatus.textContent = canceled
-        ? "Proses kompresi dibatalkan."
+        ? "Proses unggahan dibatalkan."
         : error instanceof Error ? error.message : "Video gagal diunggah.";
       uploadStatus.classList.add("is-error");
       if (uploadBackgroundTask && !uploadBackgroundTask.hidden) {
@@ -2325,9 +2491,11 @@ allVideos.forEach(activeVideo => {
         window.setTimeout(() => { uploadBackgroundTask.hidden = true; }, 4000);
       }
     } finally {
+      uploadInProgress = false;
       uploadFileInput.disabled = false;
       uploadTitle.disabled = false;
       uploadCreator.disabled = false;
+      uploadHashtags.disabled = false;
       uploadForm.removeAttribute("aria-busy");
       uploadForm.classList.remove("is-uploading");
       uploadProgress.hidden = true;
@@ -2342,7 +2510,14 @@ allVideos.forEach(activeVideo => {
     if (event.key === "Escape" && !uploadOverlay.hidden) closeUpload();
   });
   updateUploadAccess();
-  uploadedVideosLoadPromise = loadUploadedVideos();
+  const scheduleCommunityVideoLoad = () => {
+    uploadedVideosLoadPromise = loadUploadedVideos({ silent: true });
+  };
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(scheduleCommunityVideoLoad, { timeout: 2500 });
+  } else {
+    window.setTimeout(scheduleCommunityVideoLoad, 1800);
+  }
 
   // Tugas: Bersihkan struktur details asli setelah data dipindahkan
   document.querySelectorAll("details").forEach((details) => {
