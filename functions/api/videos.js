@@ -1,7 +1,7 @@
 import { authenticate } from "../_utils/firebase-auth.js";
 
 const videoBucket = "user-videos";
-const maxVideoBytes = 50 * 1024 * 1024;
+const maxVideoBytes = 10 * 1024 * 1024;
 const jsonHeaders = {
   "Cache-Control": "no-store",
   "Content-Type": "application/json; charset=utf-8"
@@ -174,23 +174,31 @@ async function streamUploadedVideo(root, env, request, videoId) {
 }
 
 async function searchUploadedVideos(root, env, searchTerm) {
-  const escapedTerm = searchTerm.replace(/[\\%_*]/g, "\\$&");
   const baseQuery = () => new URLSearchParams({
-    select: "id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at",
+    select: "id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,video_url,poster_url,storage_path,created_at",
     order: "created_at.desc"
   });
-  const titleQuery = baseQuery();
-  titleQuery.set("title", `ilike.*${escapedTerm}*`);
-  titleQuery.set("limit", "100");
-  const hashtagQuery = baseQuery();
-  hashtagQuery.set("hashtags", `ilike.*${escapedTerm}*`);
-  hashtagQuery.set("limit", "100");
-  const [titleMatches, hashtagMatches] = await Promise.all([
-    fetchVideoRecords(root, env, titleQuery),
-    fetchVideoRecords(root, env, hashtagQuery)
-  ]);
   const matches = new Map();
-  [...titleMatches, ...hashtagMatches].forEach((record) => matches.set(record.id, record));
+  const normalizedQuery = searchTerm.toLocaleLowerCase();
+  const queryWords = normalizedQuery.split(/\s+/).filter(Boolean);
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const pageQuery = baseQuery();
+    pageQuery.set("limit", String(pageSize));
+    pageQuery.set("offset", String(offset));
+    const page = await fetchVideoRecords(root, env, pageQuery);
+    page.forEach((record) => {
+      const searchableText = [
+        record.title,
+        record.creator_name,
+        record.hashtags
+      ].filter((value) => typeof value === "string").join(" ").toLocaleLowerCase();
+      if (queryWords.every((word) => searchableText.includes(word))) {
+        matches.set(record.id, record);
+      }
+    });
+    if (page.length < pageSize) break;
+  }
 
   const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchTerm);
   if (fullUuid) {
@@ -242,10 +250,42 @@ export async function onRequestGet({ env, request }) {
     if (requestUrl.searchParams.has("search")) {
       const searchTerm = requestUrl.searchParams.get("search").trim().replace(/\s+/g, " ").slice(0, 120);
       if (!searchTerm) return jsonResponse({ error: "Search text cannot be empty." }, 400);
+      if (searchTerm.toLowerCase() === "video hentai") {
+        const secret = env.TURNSTILE_ACCESS_SECRET || env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+        const cookieHeader = request.headers.get("Cookie") || "";
+        const cookiePart = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith("vyshort_human_check="));
+        const cookieValue = cookiePart?.slice("vyshort_human_check=".length) || "";
+        const separator = cookieValue.lastIndexOf(".");
+        let valid = false;
+        if (secret && separator >= 0) {
+          const payload = cookieValue.slice(0, separator);
+          const signatureText = cookieValue.slice(separator + 1);
+          const expires = Number(payload.split(".")[0]);
+          if (Number.isSafeInteger(expires) && expires >= Date.now()) {
+            const encoder = new TextEncoder();
+            const key = await crypto.subtle.importKey(
+              "raw",
+              encoder.encode(secret),
+              { name: "HMAC", hash: "SHA-256" },
+              false,
+              ["sign"]
+            );
+            const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+            const expected = btoa(String.fromCharCode(...new Uint8Array(signature)))
+              .replace(/\+/g, "-")
+              .replace(/\//g, "_")
+              .replace(/=+$/, "");
+            valid = signatureText === expected;
+          }
+        }
+        if (!valid) {
+          return jsonResponse({ error: "Verifikasi Cloudflare diperlukan untuk pencarian ini." }, 403);
+        }
+      }
       records = await searchUploadedVideos(root, env, searchTerm);
     } else {
       const query = new URLSearchParams({
-        select: "id,title,creator_name,hashtags,video_url,poster_url,storage_path,created_at",
+        select: "id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,video_url,poster_url,storage_path,created_at",
         order: "created_at.desc",
         limit: "100"
       });
@@ -272,13 +312,22 @@ export async function onRequestPost({ request, env }) {
     }
     return "Pengunjung";
   })();
+  const creatorPhotoUrl = new URL(request.url).searchParams.get("creator_photo_url")?.trim().slice(0, 2048)
+    || auth.photoURL
+    || "";
+  const accountName = new URL(request.url).searchParams.get("account_name")?.trim().replace(/\s+/g, " ").slice(0, 600)
+    || auth.displayName
+    || "";
+  const accountPhotoUrl = new URL(request.url).searchParams.get("account_photo_url")?.trim().slice(0, 2048)
+    || auth.photoURL
+    || "";
   const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
   const contentLength = Number(request.headers.get("Content-Length"));
   if (contentType !== "video/mp4") {
     return jsonResponse({ error: "Format video yang didukung hanya MP4." }, 400);
   }
   if (Number.isFinite(contentLength) && contentLength > maxVideoBytes) {
-    return jsonResponse({ error: "Ukuran video hasil kompresi melebihi batas 50 MB." }, 413);
+    return jsonResponse({ error: "Ukuran video hasil kompresi melebihi batas 10 MB." }, 413);
   }
   if (title.length === 0 || title.length > 120) {
     return jsonResponse({ error: "Judul video wajib diisi (maksimal 120 karakter)." }, 400);
@@ -291,7 +340,7 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({ error: "File video tidak dapat dibaca." }, 400);
   }
   if (file.byteLength === 0 || file.byteLength > maxVideoBytes) {
-    return jsonResponse({ error: "Pilih file MP4 hasil kompresi dengan ukuran maksimal 50 MB." }, 400);
+    return jsonResponse({ error: "Pilih file MP4 hasil kompresi dengan ukuran maksimal 10 MB." }, 400);
   }
 
   const storagePath = `${auth.uid}/${crypto.randomUUID()}.mp4`;
@@ -310,7 +359,7 @@ export async function onRequestPost({ request, env }) {
     if (!uploadResponse.ok) return reportSupabaseError(uploadResponse, "Uploading video");
 
     const publicUrl = `${root}/storage/v1/object/public/${videoBucket}/${encodedStoragePath(storagePath)}`;
-    const query = new URLSearchParams({ select: "id,title,creator_name,hashtags,video_url,poster_url,created_at" });
+    const query = new URLSearchParams({ select: "id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,video_url,poster_url,created_at" });
     const metadataResponse = await fetch(`${root}/rest/v1/user_videos?${query}`, {
       method: "POST",
       headers: supabaseHeaders(env, {
@@ -342,6 +391,26 @@ export async function onRequestPost({ request, env }) {
     const rows = await metadataResponse.json();
     if (!Array.isArray(rows) || !rows[0]) {
       return jsonResponse({ error: "Supabase did not return the saved video record." }, 502);
+    }
+    if (creatorPhotoUrl) {
+      const photoResponse = await fetch(
+        `${root}/rest/v1/user_videos?id=eq.${encodeURIComponent(rows[0].id)}`,
+        {
+          method: "PATCH",
+          headers: supabaseHeaders(env, {
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          }),
+          body: JSON.stringify({
+            creator_photo_url: creatorPhotoUrl || null,
+            account_name: accountName,
+            account_photo_url: accountPhotoUrl || null
+          })
+        }
+      );
+      if (!photoResponse.ok) {
+        console.warn("Could not save uploader photo:", await photoResponse.text());
+      }
     }
     return jsonResponse(rows[0], 201);
   } catch (error) {

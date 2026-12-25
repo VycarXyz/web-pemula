@@ -3,7 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,7 @@ if (missingEnvironment.length > 0) {
 }
 
 const port = Number(process.env.PORT || 3001);
-const maxVideoBytes = 50 * 1024 * 1024;
+const maxVideoBytes = 10 * 1024 * 1024;
 const videoBucket = "user-videos";
 const noStoreMediaHeaders = {
   "Cache-Control": "no-store, private, max-age=0",
@@ -39,6 +39,7 @@ const firebaseKeys = createRemoteJWKSet(
 const app = express();
 
 app.use(cors({
+  credentials: true,
   origin(origin, callback) {
     if (!origin || allowedOrigins.has(origin)) return callback(null, true);
     return callback(new Error("Origin is not allowed by the backend CORS configuration."));
@@ -48,6 +49,38 @@ app.use(cors({
   exposedHeaders: ["Accept-Ranges", "Content-Length", "Content-Range"]
 }));
 app.use(express.json({ limit: "32kb" }));
+
+const humanCheckCookieName = "vyshort_human_check";
+const humanCheckCookieLifetimeMs = 10 * 60 * 1000;
+
+function createHumanCheckCookie() {
+  const secret = process.env.TURNSTILE_ACCESS_SECRET || process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  if (!secret) return null;
+  const expires = Date.now() + humanCheckCookieLifetimeMs;
+  const payload = `${expires}.${randomUUID()}`;
+  const signature = createHmac("sha256", secret).update(payload).digest("base64url");
+  return { value: `${payload}.${signature}`, expires };
+}
+
+function hasValidHumanCheckCookie(req) {
+  const secret = process.env.TURNSTILE_ACCESS_SECRET || process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
+  if (!secret) return false;
+  const cookieHeader = req.headers.cookie || "";
+  const cookie = cookieHeader.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${humanCheckCookieName}=`));
+  if (!cookie) return false;
+  const value = cookie.slice(humanCheckCookieName.length + 1);
+  const separator = value.lastIndexOf(".");
+  if (separator < 0) return false;
+  const payload = value.slice(0, separator);
+  const signature = value.slice(separator + 1);
+  const expiresText = payload.split(".")[0];
+  const expires = Number(expiresText);
+  if (!Number.isSafeInteger(expires) || expires < Date.now()) return false;
+  const expected = createHmac("sha256", secret).update(payload).digest("base64url");
+  const supplied = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  return supplied.length === expectedBuffer.length && timingSafeEqual(supplied, expectedBuffer);
+}
 
 async function requireFirebaseUser(req, res, next) {
   const authorization = req.get("authorization") || "";
@@ -65,7 +98,8 @@ async function requireFirebaseUser(req, res, next) {
 
     req.firebaseUser = {
       uid: payload.sub,
-      displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 600) : ""
+      displayName: typeof payload.name === "string" ? payload.name.trim().slice(0, 600) : "",
+      photoURL: typeof payload.picture === "string" ? payload.picture.slice(0, 2048) : ""
     };
     return next();
   } catch (error) {
@@ -164,65 +198,51 @@ async function findStoredVideoPaths(records) {
 }
 
 async function searchUploadedVideos(searchTerm) {
-  const escapedTerm = searchTerm.replace(/[\\%_]/g, "\\$&");
-  const titleRequest = supabase
-    .from("user_videos")
-    .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
-    .ilike("title", `%${escapedTerm}%`)
-    .order("created_at", { ascending: false })
-    .limit(100);
-  const [titleResult] = await Promise.all([titleRequest]);
-  if (titleResult.error) throw titleResult.error;
-
+  const pageSize = 1000;
   const matches = new Map();
-  [...(titleResult.data || [])].forEach((record) => {
-    matches.set(record.id, record);
-  });
+  const normalizedQuery = searchTerm.toLocaleLowerCase();
+  const queryWords = normalizedQuery.split(/\s+/).filter(Boolean);
+
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from("user_videos")
+      .select("id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,poster_url,video_url,storage_path,created_at")
+      .order("created_at", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+
+    (data || []).forEach((record) => {
+      const searchableText = [
+        record.title,
+        record.creator_name,
+        record.hashtags
+      ].filter((value) => typeof value === "string").join(" ").toLocaleLowerCase();
+      if (queryWords.every((word) => searchableText.includes(word))) {
+        matches.set(record.id, record);
+      }
+    });
+    if (!data || data.length < pageSize) break;
+  }
   const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(searchTerm);
   if (fullUuid) {
     const { data, error } = await supabase
       .from("user_videos")
-      .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
+      .select("id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,poster_url,video_url,storage_path,created_at")
       .eq("id", searchTerm)
       .limit(1);
     if (error) throw error;
     (data || []).forEach((record) => matches.set(record.id, record));
   } else if (/^[0-9a-f-]{4,36}$/i.test(searchTerm)) {
-    const pageSize = 1000;
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
+        .select("id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,poster_url,video_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
 
       (data || []).forEach((record) => {
         if (record.id.toLowerCase().includes(searchTerm.toLowerCase())) {
-          matches.set(record.id, record);
-        }
-      });
-      if (!data || data.length < pageSize) break;
-    }
-  } else {
-    const pageSize = 1000;
-    const normalizedQuery = searchTerm.toLocaleLowerCase();
-    for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from("user_videos")
-        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
-        .order("created_at", { ascending: false })
-        .range(offset, offset + pageSize - 1);
-      if (error) throw error;
-
-      (data || []).forEach((record) => {
-        const searchableText = [
-          record.title,
-          record.creator_name,
-          record.hashtags
-        ].filter((value) => typeof value === "string").join(" ").toLocaleLowerCase();
-        if (searchableText.includes(normalizedQuery) ||
-          normalizedQuery.split(/\s+/).every((word) => searchableText.includes(word))) {
           matches.set(record.id, record);
         }
       });
@@ -397,6 +417,9 @@ app.get("/api/videos", async (req, res) => {
   if (typeof req.query.search === "string" && !searchTerm) {
     return res.status(400).json({ error: "Search text cannot be empty." });
   }
+  if (searchTerm.toLowerCase() === "video hentai" && !hasValidHumanCheckCookie(req)) {
+    return res.status(403).json({ error: "Verifikasi Cloudflare diperlukan untuk pencarian ini." });
+  }
 
   try {
     let records;
@@ -405,7 +428,7 @@ app.get("/api/videos", async (req, res) => {
     } else {
       const { data, error } = await supabase
         .from("user_videos")
-        .select("id,title,creator_name,hashtags,poster_url,video_url,storage_path,created_at")
+        .select("id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,poster_url,video_url,storage_path,created_at")
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) {
@@ -447,6 +470,14 @@ app.post("/api/turnstile/verify", async (req, res) => {
     if (verification?.success !== true || verification.action !== "open-hentai") {
       return res.status(403).json({ error: "Verifikasi Cloudflare gagal. Centang ulang untuk mencoba lagi." });
     }
+    const humanCheck = createHumanCheckCookie();
+    if (!humanCheck) {
+      return res.status(503).json({ error: "Secret sesi verifikasi belum dikonfigurasi di backend." });
+    }
+    res.setHeader(
+      "Set-Cookie",
+      `${humanCheckCookieName}=${humanCheck.value}; Max-Age=600; Path=/; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`
+    );
     return res.json({ success: true });
   } catch (error) {
     console.error("Could not verify Cloudflare Turnstile:", error.message);
@@ -469,8 +500,17 @@ app.post(
       : typeof req.firebaseUser.displayName === "string" && req.firebaseUser.displayName.trim()
         ? req.firebaseUser.displayName.trim().replace(/\s+/g, " ").slice(0, 600)
         : "Pengunjung";
+    const creatorPhotoUrl = typeof req.query.creator_photo_url === "string"
+      ? req.query.creator_photo_url.trim().slice(0, 2048)
+      : req.firebaseUser.photoURL || "";
+    const accountName = typeof req.query.account_name === "string"
+      ? req.query.account_name.trim().replace(/\s+/g, " ").slice(0, 600)
+      : req.firebaseUser.displayName || "";
+    const accountPhotoUrl = typeof req.query.account_photo_url === "string"
+      ? req.query.account_photo_url.trim().slice(0, 2048)
+      : req.firebaseUser.photoURL || "";
     if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > maxVideoBytes) {
-      return res.status(400).json({ error: "Pilih file MP4 hasil kompresi dengan ukuran maksimal 50 MB." });
+      return res.status(400).json({ error: "Pilih file MP4 hasil kompresi dengan ukuran maksimal 10 MB." });
     }
     if (title.length === 0 || title.length > 120) {
       return res.status(400).json({ error: "Judul video wajib diisi (maksimal 120 karakter)." });
@@ -499,7 +539,7 @@ app.post(
         storage_path: storagePath,
         video_url: videoUrl
       })
-      .select("id,title,creator_name,hashtags,poster_url,video_url,created_at")
+      .select("id,user_id,title,creator_name,creator_photo_url,account_name,account_photo_url,hashtags,poster_url,video_url,created_at")
       .single();
 
     if (error) {
@@ -509,6 +549,17 @@ app.post(
       }
       console.error("Could not save uploaded video metadata:", error.message);
       return res.status(502).json({ error: "Could not save uploaded video metadata to Supabase." });
+    }
+    if (creatorPhotoUrl) {
+      const { error: photoError } = await supabase
+        .from("user_videos")
+        .update({
+          creator_photo_url: creatorPhotoUrl || null,
+          account_name: accountName,
+          account_photo_url: accountPhotoUrl || null
+        })
+        .eq("id", data.id);
+      if (photoError) console.warn("Could not save uploader photo:", photoError.message);
     }
     return res.status(201).json(data);
   }
@@ -611,7 +662,7 @@ app.use((error, _req, res, _next) => {
   console.error("Backend request failed:", error.message);
   if (res.headersSent) return;
   if (error.type === "entity.too.large") {
-    return res.status(413).json({ error: "Ukuran video hasil kompresi melebihi batas 50 MB." });
+    return res.status(413).json({ error: "Ukuran video hasil kompresi melebihi batas 10 MB." });
   }
   const status = error.message.includes("CORS configuration") ? 403 : 500;
   return res.status(status).json({ error: status === 403 ? error.message : "Internal backend error." });

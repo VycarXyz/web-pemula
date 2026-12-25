@@ -1,6 +1,6 @@
 const mediabunnyUrl = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/+esm";
-const maxVideoBytes = 50 * 1024 * 1024;
-const targetVideoBytes = 46 * 1024 * 1024;
+const maxVideoBytes = 10 * 1024 * 1024;
+const targetVideoBytes = 9 * 1024 * 1024;
 const minimumVideoBitrate = 32_000;
 const maximumCompressionAttempts = 2;
 const maximumDisplayWidth = 1920;
@@ -32,7 +32,7 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
   const duration = targetSizeNeeded ? await input.computeDuration() : 0;
   throwIfCanceled();
   if (targetSizeNeeded && (!Number.isFinite(duration) || duration <= 0)) {
-    throw new Error("Durasi video tidak bisa dibaca, jadi ukuran kompresi 50 MB tidak dapat diperkirakan.");
+    throw new Error("Durasi video tidak bisa dibaca, jadi ukuran kompresi 10 MB tidak dapat diperkirakan.");
   }
   const audioTracks = targetSizeNeeded ? await input.getAudioTracks() : [];
   const audioTrackSettings = new Map();
@@ -126,7 +126,7 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
   const attempts = targetSizeNeeded ? maximumCompressionAttempts : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {
     onStatus(targetSizeNeeded && attempt > 0
-      ? "Menyesuaikan kompresi agar ukuran di bawah 50 MB..."
+      ? "Menyesuaikan kompresi agar ukuran di bawah 10 MB..."
       : "Mengompres video dengan encoder perangkat...");
     if (attempt > 0) onProgress(0);
     compressedFile = await encode(attempt === 0 ? input : createInput(), videoBitrate);
@@ -140,7 +140,7 @@ export async function compressVideo(file, { onProgress = () => {}, onStatus = ()
     videoBitrate = adjustedBitrate;
   }
   if (targetSizeNeeded && compressedFile.size > maxVideoBytes) {
-    throw new Error("Video tetap melebihi 50 MB setelah beberapa percobaan kompresi. Coba video yang lebih pendek.");
+    throw new Error("Video tetap melebihi 10 MB setelah beberapa percobaan kompresi. Coba video yang lebih pendek.");
   }
 
   if (!compressedFile) throw new Error("Kompresi tidak menghasilkan file video.");

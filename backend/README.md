@@ -56,7 +56,7 @@ Pages Functions di folder `functions/` menyediakan endpoint produksi `/api/liked
    - `SUPABASE_SECRET_KEY` sebagai **Secret**
    - `CLOUDFLARE_TURNSTILE_SECRET_KEY` sebagai **Secret**
 4. Deploy ulang. `frontend/api-config.js` otomatis memakai origin Pages di production, sehingga request menuju Function pada domain yang sama.
-5. Di **Supabase > Storage > Settings**, pastikan **Global file size limit** disetel ke 50 MB atau lebih (maksimum paket Free adalah 50 MB).
+5. Di **Supabase > Storage > Settings**, pastikan **Global file size limit** disetel ke 10 MB atau lebih.
 6. Cek `https://DOMAIN-PAGES-MU/health` dan pastikan hasilnya `{"status":"ok"}`. Setelah itu login dan coba tombol **Suka**, **Komentar**, atau **Upload**.
 
 Secret key tidak boleh dimasukkan ke `frontend/`, tidak boleh di-commit, dan tidak perlu mengatur CORS untuk request same-origin dari Pages.

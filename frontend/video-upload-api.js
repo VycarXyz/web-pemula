@@ -1,5 +1,5 @@
 (function () {
-  const maxUploadedVideoBytes = 50 * 1024 * 1024;
+  const maxUploadedVideoBytes = 10 * 1024 * 1024;
 
   const apiUrl = () => {
     const baseUrl = window.apiConfig?.baseUrl;
@@ -24,7 +24,7 @@
   };
 
   const requestVideos = async (url) => {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store", credentials: "include" });
     const body = await response.text();
     if (!response.ok) {
       let message = body;
@@ -48,7 +48,8 @@
     const response = await fetch(`${apiUrl()}/api/turnstile/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token })
+      body: JSON.stringify({ token }),
+      credentials: "include"
     });
     const body = await response.text();
     if (!response.ok) {
@@ -68,9 +69,16 @@
     const isMp4 = file instanceof File &&
       (file.type === "video/mp4" || (!file.type && file.name.toLowerCase().endsWith(".mp4")));
     if (!isMp4 || file.size === 0 || file.size > maxUploadedVideoBytes) {
-      throw new Error("Hasil kompresi harus berupa MP4 maksimal 50 MB.");
+      throw new Error("Hasil kompresi harus berupa MP4 maksimal 10 MB.");
     }
-    const query = new URLSearchParams({ title, creator_name: creatorName, hashtags });
+    const query = new URLSearchParams({
+      title,
+      creator_name: creatorName,
+      creator_photo_url: typeof user?.photoURL === "string" ? user.photoURL : "",
+      account_name: typeof user?.displayName === "string" ? user.displayName : "",
+      account_photo_url: typeof user?.photoURL === "string" ? user.photoURL : "",
+      hashtags
+    });
     const token = await user.getIdToken();
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();

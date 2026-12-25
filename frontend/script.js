@@ -75,7 +75,20 @@ window.registerFeedVideoAudio = registerFeedVideoAudio;
 const gate = document.getElementById("gate");
 const site = document.getElementById("site");
 const loadingMessage = document.getElementById("teks");
+const guestButton = document.getElementById("tombol");
+const googleGateButton = document.getElementById("tombolGoogle");
 window.userSignedIn = false;
+
+guestButton?.addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  window.openSite?.(true);
+});
+googleGateButton?.addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  window.loginGoogle?.();
+});
 
 
 // Tugas: Cek persetujuan autoplay saat halaman dimuat
@@ -174,7 +187,6 @@ allVideos.forEach(activeVideo => {
       <header class="search-results-heading">
         <button class="search-results-back" id="searchResultsBack" type="button" aria-label="Kembali ke video">←</button>
         <div>
-          <p>HASIL PENCARIAN</p>
           <h2 id="searchResultsTitle"></h2>
         </div>
       </header>
@@ -199,6 +211,7 @@ allVideos.forEach(activeVideo => {
     </section>
     <nav class="video-sidebar" id="videoSidebar" aria-label="Navigasi video">
       <button class="video-side-link is-active" type="button" data-feed-home><span class="video-side-icon">⌂</span><span>For You</span></button>
+      <button class="video-side-link" type="button" data-mobile-search-open><span class="video-side-icon" aria-hidden="true">⌕</span><span>Cari</span></button>
             <button class="video-side-link" type="button" data-upload-open><span class="video-side-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg></span><span>Upload</span></button>
       <a class="video-side-link" href="https://vynime.pages.dev/"><span class="video-side-icon" aria-hidden="true">✦</span><span>Anime</span></a>
       <div class="video-side-link video-side-link-static"><span class="video-side-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20v-1.2a6.5 6.5 0 0 1 13 0V20"/></svg></span><span>Following</span></div>
@@ -212,6 +225,7 @@ allVideos.forEach(activeVideo => {
       <div class="video-side-link video-side-link-static"><span class="video-side-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span><span>More</span></div>
     </nav>
     <nav class="video-actions" aria-label="Aksi video">
+      <button class="video-uploader" id="videoUploaderButton" type="button" aria-label="Profil uploader" hidden></button>
       <button class="video-action" id="videoLikeButton" type="button" aria-pressed="false" aria-label="Suka video" title="Login untuk menyukai video" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>
         <span>Suka</span>
@@ -229,6 +243,9 @@ allVideos.forEach(activeVideo => {
     <div class="shorts-menu-wrap">
       <button class="shorts-menu-trigger" id="shortsMenuTrigger" type="button" aria-label="Buka menu" aria-expanded="false" aria-controls="shortsMenu">⋮</button>
       <div class="shorts-menu" id="shortsMenu" hidden>
+        <button class="shorts-menu-option" id="menuUploadButton" type="button">
+          <span>Upload video</span><span aria-hidden="true">＋</span>
+        </button>
         <button class="shorts-menu-option" id="autoScrollToggle" type="button" role="switch" aria-checked="false">
           <span>Autoscroll</span><span class="shorts-menu-switch" aria-hidden="true"></span>
         </button>
@@ -253,6 +270,21 @@ allVideos.forEach(activeVideo => {
         </section>
         <button class="profile-logout" id="profileLogout" type="button">Log out</button>
         <p class="profile-status" id="profileStatus" role="status"></p>
+      </div>
+    </section>
+    <section class="profile-overlay public-profile-overlay" id="publicProfileOverlay" aria-label="Profil pengguna" aria-modal="true" role="dialog" hidden>
+      <div class="profile-dialog public-profile-dialog">
+        <button class="profile-close" id="publicProfileClose" type="button" aria-label="Tutup profil pengguna">×</button>
+        <div class="profile-identity">
+          <img class="profile-avatar" id="publicProfileAvatar" alt="Foto profil pengguna" hidden>
+          <h2 id="publicProfileName">Pengguna</h2>
+          <p id="publicProfileStatus" class="public-profile-status">Profil publik - hanya dapat dilihat</p>
+        </div>
+        <section class="profile-liked public-profile-videos" aria-labelledby="publicProfileVideosTitle">
+          <h3 id="publicProfileVideosTitle">Video pengguna <span id="publicProfileVideoCount">(0)</span></h3>
+          <p id="publicProfileEmpty">Belum ada video.</p>
+          <div class="profile-liked-grid" id="publicProfileVideoGrid"></div>
+        </section>
       </div>
     </section>
     <section class="comments-overlay" id="commentsOverlay" aria-modal="true" role="dialog" aria-labelledby="commentsTitle" hidden>
@@ -285,7 +317,7 @@ allVideos.forEach(activeVideo => {
       <div class="upload-dialog">
         <header class="upload-header">
           <div>
-            <p class="upload-eyebrow">VYSHORTS COMMUNITY</p>
+            <p class="upload-eyebrow">VYSHORT COMMUNITY</p>
             <h2 id="uploadTitleHeading">Bagikan video</h2>
             <p class="upload-subtitle">Tambahkan video ke feed komunitas.</p>
           </div>
@@ -304,7 +336,7 @@ allVideos.forEach(activeVideo => {
           <label class="upload-dropzone" id="uploadDropzone" for="uploadVideoFile">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>
             <span class="upload-drop-title"><strong>Pilih video</strong> atau tarik ke sini</span>
-            <span class="upload-drop-hint">Video · di atas 50 MB akan dikompres ·</span>
+            <span class="upload-drop-hint">Video · di atas 10 MB akan dikompres ·</span>
             <input id="uploadVideoFile" class="upload-file-input" type="file" accept=".mp4,video/mp4" required>
           </label>
           <div class="upload-selected-file" id="uploadSelectedFile" hidden>
@@ -349,7 +381,7 @@ allVideos.forEach(activeVideo => {
   const clips = [];
   const embeddedVideos = [];
   const embeddedItems = [];
-  const buildVideoClip = ({ video, collectionName, collectionId = "", credit = "", hashtags = "", key = "" }) => {
+  const buildVideoClip = ({ video, collectionName, collectionId = "", credit = "", hashtags = "", key = "", uploader = null }) => {
     const posterSrc = video.getAttribute("poster") || video.dataset.posterSrc || video.getAttribute("data-poster");
     if (posterSrc) {
       video.dataset.posterSrc = posterSrc;
@@ -503,7 +535,7 @@ allVideos.forEach(activeVideo => {
     updateControls();
 
     const clipKey = key || sourceElements[0]?.dataset.src || video.dataset.videoSrc || video.dataset.posterSrc || `${collectionName}-${clips.length}`;
-    const clip = { item, video, sources: sourceElements, collectionName, collectionId, credit, hashtags, key: clipKey };
+    const clip = { item, video, sources: sourceElements, collectionName, collectionId, credit, hashtags, key: clipKey, uploader };
     clips.push(clip);
     return clip;
   };
@@ -570,6 +602,7 @@ allVideos.forEach(activeVideo => {
   const list = document.getElementById("shortsList");
   const menuTrigger = document.getElementById("shortsMenuTrigger");
   const menu = document.getElementById("shortsMenu");
+  const menuUploadButton = document.getElementById("menuUploadButton");
   const autoScrollToggle = document.getElementById("autoScrollToggle");
   const setAutoScroll = (enabled) => {
     autoScrollEnabled = enabled;
@@ -583,6 +616,12 @@ allVideos.forEach(activeVideo => {
     menu.hidden = isOpen;
     menuTrigger.setAttribute("aria-expanded", String(!isOpen));
     menuTrigger.setAttribute("aria-label", isOpen ? "Buka menu" : "Tutup menu");
+  });
+  menuUploadButton.addEventListener("click", () => {
+    menu.hidden = true;
+    menuTrigger.setAttribute("aria-expanded", "false");
+    setMobileSidebarOpen(false);
+    openUpload();
   });
   autoScrollToggle.addEventListener("click", () => setAutoScroll(!autoScrollEnabled));
   document.addEventListener("click", (event) => {
@@ -782,6 +821,80 @@ allVideos.forEach(activeVideo => {
     }
   };
   let profileResumeVideo = null;
+  let publicProfileResumeVideo = null;
+  const closePublicProfile = () => {
+    const publicProfileOverlay = document.getElementById("publicProfileOverlay");
+    publicProfileOverlay.hidden = true;
+    if (publicProfileResumeVideo) publicProfileResumeVideo.play().catch(() => {});
+    publicProfileResumeVideo = null;
+  };
+  window.openPublicProfile = ({ userId = "", name = "Pengguna", photoUrl = "" } = {}) => {
+    const publicProfileOverlay = document.getElementById("publicProfileOverlay");
+    const publicProfileName = document.getElementById("publicProfileName");
+    const publicProfileAvatar = document.getElementById("publicProfileAvatar");
+    const publicProfileVideoGrid = document.getElementById("publicProfileVideoGrid");
+    const publicProfileVideoCount = document.getElementById("publicProfileVideoCount");
+    const publicProfileEmpty = document.getElementById("publicProfileEmpty");
+
+    publicProfileResumeVideo = clips[activeClipIndex]?.video || null;
+    clips.forEach(({ video }) => video.pause());
+    publicProfileName.textContent = name;
+    if (photoUrl) {
+      publicProfileAvatar.src = photoUrl;
+      publicProfileAvatar.hidden = false;
+    } else {
+      publicProfileAvatar.removeAttribute("src");
+      publicProfileAvatar.hidden = true;
+    }
+
+    const publicClips = clips.filter((clip) =>
+      clip.uploader &&
+      ((userId && clip.uploader.userId === userId) ||
+       (!userId && clip.uploader.name === name))
+    );
+    publicProfileVideoGrid.replaceChildren();
+    publicProfileVideoCount.textContent = `(${publicClips.length})`;
+    publicProfileEmpty.hidden = publicClips.length > 0;
+    publicProfileEmpty.textContent = "Belum ada video.";
+
+    publicClips.forEach((clip) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "profile-liked-card";
+      card.innerHTML = '<span class="profile-liked-play"></span>';
+      const play = card.querySelector(".profile-liked-play");
+      play.className = "profile-liked-play";
+      if (clip.video.dataset.posterSrc) {
+        const image = document.createElement("img");
+        image.src = clip.video.dataset.posterSrc;
+        image.alt = "";
+        play.append(image);
+      }
+      const title = document.createElement("span");
+      title.textContent = clip.collectionName;
+      play.append(title);
+      card.addEventListener("click", () => {
+        closePublicProfile();
+        activeClipIndex = clips.indexOf(clip);
+        activeClipScope = publicClips;
+        clips.forEach((candidate) => {
+          candidate.item.hidden = !publicClips.includes(candidate);
+        });
+        list.scrollTo({ top: clip.item.offsetTop, behavior: "smooth" });
+      });
+      publicProfileVideoGrid.append(card);
+    });
+
+    publicProfileOverlay.hidden = false;
+    document.getElementById("publicProfileClose").focus();
+  };
+  document.getElementById("publicProfileClose").addEventListener("click", closePublicProfile);
+  document.getElementById("publicProfileOverlay").addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) closePublicProfile();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !document.getElementById("publicProfileOverlay").hidden) closePublicProfile();
+  });
   const openProfile = () => {
     profileResumeVideo = clips[activeClipIndex]?.video || null;
     clips.forEach(({ video }) => video.pause());
@@ -853,6 +966,7 @@ allVideos.forEach(activeVideo => {
   const likeButton = document.getElementById("videoLikeButton");
   const saveButton = document.getElementById("videoSaveButton");
   const commentButton = document.getElementById("videoCommentLink");
+  const uploaderButton = document.getElementById("videoUploaderButton");
   const videoActions = feed.querySelector(".video-actions");
   const videoActionStatus = document.getElementById("videoActionStatus");
   let activeClipIndex = requestedClipIndex >= 0 ? requestedClipIndex : 0;
@@ -885,6 +999,26 @@ allVideos.forEach(activeVideo => {
     const clip = clips[activeClipIndex];
     if (!clip) return;
     positionVideoActions();
+    if (clip.uploader) {
+      uploaderButton.hidden = false;
+      uploaderButton.textContent = "";
+      uploaderButton.setAttribute("aria-label", `Profil ${clip.uploader.name}`);
+      uploaderButton.title = clip.uploader.name;
+      uploaderButton.replaceChildren();
+      if (clip.uploader.photoUrl) {
+        const image = document.createElement("img");
+        image.src = clip.uploader.photoUrl;
+        image.alt = "";
+        image.referrerPolicy = "no-referrer";
+        uploaderButton.append(image);
+      } else {
+        uploaderButton.textContent = clip.uploader.name.trim().charAt(0).toUpperCase() || "U";
+      }
+      uploaderButton.onclick = () => window.openPublicProfile?.(clip.uploader);
+    } else {
+      uploaderButton.hidden = true;
+      uploaderButton.onclick = null;
+    }
     const isLiked = likedClipKeys.includes(clip.key);
     const isSaved = savedClipKeys.includes(clip.key);
     likeButton.setAttribute("aria-pressed", String(isLiked));
@@ -1192,6 +1326,8 @@ allVideos.forEach(activeVideo => {
   // ==========================================
   const sidebar = feed.querySelector(".video-sidebar");
   const sidebarLinks = [...sidebar.querySelectorAll(".video-side-link")];
+  const mobileSearchTrigger = sidebar.querySelector("[data-mobile-search-open]");
+  const searchBar = document.getElementById("videoSearchForm");
   const mobileNavToggle = document.getElementById("mobileNavToggle");
   const mobileNavMedia = window.matchMedia("(max-width: 767px)");
   const setMobileSidebarOpen = (open) => {
@@ -1210,6 +1346,7 @@ allVideos.forEach(activeVideo => {
   });
   mobileNavMedia.addEventListener("change", () => {
     mobileNavToggle.disabled = !mobileNavMedia.matches;
+    searchBar.classList.remove("is-mobile-open");
     setMobileSidebarOpen(false);
   });
   document.addEventListener("click", (event) => {
@@ -1217,7 +1354,10 @@ allVideos.forEach(activeVideo => {
     if (!sidebar.contains(event.target) && !mobileNavToggle.contains(event.target)) setMobileSidebarOpen(false);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setMobileSidebarOpen(false);
+    if (event.key === "Escape") {
+      searchBar.classList.remove("is-mobile-open");
+      setMobileSidebarOpen(false);
+    }
   });
   const setActiveNav = (activeLink) => {
     sidebarLinks.forEach((link) => link.classList.toggle("is-active", link === activeLink));
@@ -1228,6 +1368,16 @@ allVideos.forEach(activeVideo => {
     homeLink.querySelector(".video-side-icon").textContent = enabled ? "←" : "⌂";
     homeLink.lastElementChild.textContent = enabled ? "Kembali ke halaman utama" : "For You";
   };
+  mobileSearchTrigger?.addEventListener("click", () => {
+    setMobileSidebarOpen(false);
+    if (mobileNavMedia.matches) {
+      const playingVideo = clips.find(({ video }) => !video.paused)?.video;
+      if (playingVideo) videoToResumeAfterSearch = playingVideo;
+      clips.forEach(({ video }) => video.pause());
+      searchBar.classList.add("is-mobile-open");
+      window.setTimeout(() => categorySearch.focus(), 80);
+    }
+  });
 
   // ==========================================
   // VERIFIKASI KEAMANAN
@@ -1384,42 +1534,46 @@ allVideos.forEach(activeVideo => {
     return false;
   };
   const searchScore = (fields, query) => {
-    const normalizedFields = fields.map(normalizeSearchText).filter(Boolean);
-    if (!normalizedFields.length || !query) return 0;
+    if (!fields.length || !query) return 0;
+    const [title = "", collectionId = "", creator = "", hashtags = "", key = ""] =
+      fields.map(normalizeSearchText);
+    const queryWords = [...new Set(query.split(/[\s/\\._:#?&=+\-]+/).filter(Boolean))];
+    if (!queryWords.length) return 0;
 
-    const queryWords = query.split(/[\s/\\._:#?&=+-]+/).filter(Boolean);
-    const searchableWords = normalizedFields.flatMap((field) =>
-      field.split(/[\s/\\._:#?&=+-]+/).filter(Boolean)
-    );
-    const wordScores = queryWords.map((queryWord) => {
-      let bestScore = 0;
-      searchableWords.forEach((word) => {
-        if (word === queryWord) bestScore = Math.max(bestScore, 3);
-        else if (word.includes(queryWord)) bestScore = Math.max(bestScore, 2);
-        else if (matchesSearchWord(queryWord, word)) bestScore = Math.max(bestScore, 1);
-      });
-      return bestScore;
+    const titleWords = title.split(/[\s/\\._:#?&=+\-]+/).filter(Boolean);
+    let score = 0;
+
+    if (title === query) score += 100;
+    else if (title.startsWith(query)) score += 70;
+    else if (title.includes(query)) score += 55;
+
+    let matchedTitleWords = 0;
+    queryWords.forEach((word) => {
+      if (titleWords.includes(word)) {
+        matchedTitleWords += 1;
+        score += 22;
+      } else if (titleWords.some((titleWord) => titleWord.startsWith(word))) {
+        score += 14;
+      } else if (title.includes(word)) {
+        score += 8;
+      }
     });
-    if (wordScores.some((score) => score === 0)) return 0;
 
-    const fullMatch = normalizedFields.some((field) => field.includes(query));
-    return wordScores.reduce((total, score) => total + score, 0) + (fullMatch ? 10 : 0);
-  };
-  const fuzzySearchDistance = (fields, query) => {
-    const searchableWords = fields
-      .map(normalizeSearchText)
-      .filter(Boolean)
-      .flatMap((field) => field.split(/[\s/\\._:#?&=+-]+/).filter(Boolean));
-    const queryWords = query.split(/[\s/\\._:#?&=+-]+/).filter(Boolean);
-    if (!searchableWords.length || !queryWords.length) return Number.POSITIVE_INFINITY;
-    return queryWords.reduce((total, queryWord) => {
-      const best = searchableWords.reduce((distance, searchableWord) => {
-        const comparedLength = Math.max(queryWord.length, searchableWord.length);
-        if (comparedLength === 0) return 0;
-        return Math.min(distance, editDistance(queryWord, searchableWord) / comparedLength);
-      }, 1);
-      return total + best;
-    }, 0);
+    if (matchedTitleWords === 0 && !title.includes(query)) {
+      const creatorWords = creator.split(/[\s/\\._:#?&=+\-]+/).filter(Boolean);
+      const hashtagWords = hashtags.split(/[\s/\\._:#?&=+\-]+/).filter(Boolean);
+      const idWords = collectionId.split(/[\s/\\._:#?&=+\-]+/).filter(Boolean);
+      queryWords.forEach((word) => {
+        if (creator === word || creatorWords.includes(word)) score += 18;
+        else if (creator.includes(word)) score += 10;
+        if (hashtagWords.includes(word) || hashtags.includes(word)) score += 16;
+        if (collectionId === word || idWords.includes(word) || collectionId.includes(word)) score += 12;
+        if (key.toLowerCase().includes(word)) score += 4;
+      });
+    }
+
+    if (title && matchedTitleWords === queryWords.length) score += 25;
+    return score;
   };
   const searchHistoryStorageKey = "site-search-history";
   const maxSearchHistoryEntries = 5;
@@ -1709,26 +1863,37 @@ allVideos.forEach(activeVideo => {
     }
   };
   let uploadedVideosLoadPromise = Promise.resolve();
+  let searchRequestVersion = 0;
   const showSearchResults = async (event) => {
     event.preventDefault();
-    const query = normalizeSearchText(categorySearch.value);
-    if (!query) return;
-    if (query === "video hentai") {
-      const playingVideo = clips.find(({ video }) => !video.paused)?.video;
-      if (playingVideo) videoToResumeAfterSearch = playingVideo;
-      clips.forEach(({ video }) => video.pause());
+    const rawQuery = categorySearch.value.trim();
+    const query = normalizeSearchText(rawQuery);
+    if (!query) {
+      categorySearch.focus();
+      return;
     }
+    const playingVideo = clips.find(({ video }) => !video.paused)?.video;
+    if (playingVideo) videoToResumeAfterSearch = playingVideo;
+    clips.forEach(({ video }) => video.pause());
+    const requestVersion = ++searchRequestVersion;
+    searchResultsTitle.textContent = `Hasil untuk "${rawQuery}"`;
+    searchResultsStatus.textContent = "Mencari video...";
+    searchResultsGrid.replaceChildren();
+    searchResultsPage.hidden = false;
+    if (mobileNavMedia.matches) searchBar.classList.remove("is-mobile-open");
     saveSearchHistory(categorySearch.value);
     hideSearchSuggestions();
     if (!uploadedVideosLoadInProgress && Date.now() - lastUploadedVideosLoadAt > 5000) {
       uploadedVideosLoadPromise = loadUploadedVideos({ silent: true });
     }
     await uploadedVideosLoadPromise;
+    if (requestVersion !== searchRequestVersion) return;
 
     let databaseRecords = [];
     let databaseSearchError = "";
     try {
       databaseRecords = await window.userVideosApi.search(categorySearch.value.trim());
+      if (requestVersion !== searchRequestVersion) return;
       if (!Array.isArray(databaseRecords)) throw new Error("Hasil pencarian dari server tidak valid.");
       databaseRecords.forEach(addUploadedVideo);
     } catch (error) {
@@ -1750,28 +1915,12 @@ allVideos.forEach(activeVideo => {
       .filter(({ score }) => score > 0)
       .sort((first, second) => second.score - first.score)
       .map(({ clip }) => clip);
-    if (matches.length === 0) {
-      matches = clips
-        .map((clip) => ({
-          clip,
-          distance: fuzzySearchDistance([
-            clip.collectionName,
-            clip.collectionId,
-            clip.credit,
-            clip.hashtags,
-            clip.key
-          ], query)
-        }))
-        .sort((first, second) => first.distance - second.distance)
-        .slice(0, 10)
-        .map(({ clip }) => clip);
-    }
     const matchingEmbeds = embeddedVideos
       .map((embed) => {
         const isHentaiEmbed = normalizeSearchText(embed.collectionId) === "video hentai";
         const score = isHentaiEmbed && query !== "video hentai"
           ? 0
-          : searchScore([embed.collectionName, embed.collectionId, embed.src], query);
+            : searchScore([embed.collectionName, embed.collectionId, embed.credit, "", embed.src], query);
         return { embed, score };
       })
       .filter(({ score }) => score > 0)
@@ -1785,11 +1934,6 @@ allVideos.forEach(activeVideo => {
     }
     humanCheckApproved = false;
 
-    if (searchResultsPage.hidden) {
-      const playingVideo = clips.find(({ video }) => !video.paused)?.video;
-      if (playingVideo) videoToResumeAfterSearch = playingVideo;
-      clips.forEach(({ video }) => video.pause());
-    }
     const resultCount = matches.length + matchingEmbeds.length;
     searchResultsTitle.textContent = `Hasil untuk "${categorySearch.value.trim()}"`;
     searchResultsStatus.textContent = databaseSearchError
@@ -1805,6 +1949,7 @@ allVideos.forEach(activeVideo => {
       card.dataset.searchKind = clip.credit ? "video creator" : "video";
       card.type = "button";
       card.dataset.clipKey = clip.key;
+      card.setAttribute("aria-label", `Buka video ${clip.collectionName}`);
       const poster = clip.video.dataset.posterSrc;
       const preview = clip.thumbnailPreview;
       if (preview && preview.readyState >= 2) {
@@ -1834,6 +1979,7 @@ allVideos.forEach(activeVideo => {
         const matchingClipSet = new Set(matches);
         closeSearchResults(false);
         activeClipScope = matches;
+        activeClipIndex = clips.indexOf(clip);
         setSearchSidebarMode(true);
         clips.forEach((searchClip) => {
           searchClip.item.hidden = !matchingClipSet.has(searchClip);
@@ -1878,11 +2024,16 @@ allVideos.forEach(activeVideo => {
     });
   };
   searchForm.addEventListener("submit", showSearchResults);
+  searchForm.querySelector('button[type="submit"]')?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (categorySearch.value.trim()) searchForm.requestSubmit();
+  });
   searchClearButton.addEventListener("click", () => {
     categorySearch.value = "";
     searchClearButton.hidden = true;
     hideSearchSuggestions();
     closeSearchResults(true);
+    if (mobileNavMedia.matches) searchBar.classList.remove("is-mobile-open");
     categorySearch.focus();
   });
   const applySearchFilter = (filter) => {
@@ -1991,9 +2142,10 @@ allVideos.forEach(activeVideo => {
     let nextIndex = 0;
     const preloadUpcoming = () => {
       if (activeClipIndex !== currentIndex || activeClipScope !== scope || nextIndex >= upcoming.length) return;
-      const { clip } = upcoming[nextIndex++];
-      attachClipPoster(clip);
-      if (nextIndex < upcoming.length) preloadTimer = setTimeout(preloadUpcoming, 900);
+      const { clip, distance } = upcoming[nextIndex++];
+      if (distance <= 2) attachClipMedia(clip, "metadata");
+      else attachClipPoster(clip);
+      if (nextIndex < upcoming.length) preloadTimer = setTimeout(preloadUpcoming, distance <= 2 ? 350 : 900);
     };
     if (upcoming.length) preloadTimer = setTimeout(preloadUpcoming, 800);
   };
@@ -2049,7 +2201,7 @@ allVideos.forEach(activeVideo => {
   const uploadFileName = document.getElementById("uploadFileName");
   const uploadFileSize = document.getElementById("uploadFileSize");
   const uploadLoginPrompt = document.getElementById("uploadLoginPrompt");
-  const uploadCompressionThreshold = 50 * 1024 * 1024;
+  const uploadCompressionThreshold = 10 * 1024 * 1024;
   let uploadedVideosLoadError = "";
   let uploadResumeVideo = null;
   let uploadShouldResumeVideo = false;
@@ -2155,6 +2307,7 @@ allVideos.forEach(activeVideo => {
       typeof record.id !== "string" ||
       typeof record.title !== "string" ||
       typeof record.video_url !== "string" ||
+      (record.user_id != null && typeof record.user_id !== "string") ||
       (record.creator_name != null && typeof record.creator_name !== "string")
     ) {
       throw new Error("Data video unggahan dari server tidak valid.");
@@ -2189,6 +2342,13 @@ allVideos.forEach(activeVideo => {
       collectionId: record.id,
       credit: record.creator_name?.trim() || "Unggahan komunitas",
       hashtags: typeof record.hashtags === "string" ? record.hashtags : "",
+      uploader: record.account_name || record.creator_name
+        ? {
+          name: (record.account_name || record.creator_name).trim(),
+          photoUrl: record.account_photo_url || record.creator_photo_url || "",
+          userId: typeof record.user_id === "string" ? record.user_id : ""
+        }
+        : null,
       key
     });
     clip.video.loop = !autoScrollEnabled;
@@ -2421,7 +2581,7 @@ allVideos.forEach(activeVideo => {
     uploadOperationController = new AbortController();
     updateUploadBackground("Menyiapkan proses...");
     uploadStatus.textContent = file.size <= uploadCompressionThreshold
-      ? "Video 50 MB atau kurang akan diunggah tanpa kompresi."
+      ? "Video 10 MB atau kurang akan diunggah tanpa kompresi."
       : "Video dikompres di perangkat ini. Bisa dibatalkan.";
     uploadStatus.classList.remove("is-error");
     try {
@@ -2446,8 +2606,8 @@ allVideos.forEach(activeVideo => {
           uploadStatus.textContent = "Video sumber sudah lebih kecil dari hasil kompresi; file asli dipakai agar tidak membesar.";
         }
       }
-      if (fileToUpload.size > 50 * 1024 * 1024) {
-        throw new Error("Hasil video melebihi batas 50 MB Supabase Free. Coba video yang lebih pendek atau kualitas sumber yang lebih rendah.");
+      if (fileToUpload.size > 10 * 1024 * 1024) {
+        throw new Error("Hasil video melebihi batas 10 MB. Coba video yang lebih pendek atau kualitas sumber yang lebih rendah.");
       }
       if (fileToUpload === file && file.size <= uploadCompressionThreshold) {
         uploadStatus.textContent = "Mengunggah video...";
